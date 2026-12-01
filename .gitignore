@@ -1,0 +1,7 @@
+/target/
+/bin/
+__pycache__/
+*.py[cod]
+*.core
+*.log
+.DS_Store

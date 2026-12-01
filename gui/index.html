@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="fr">
+<head>
+   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WinBridge</title>
+  <link rel="icon" type="image/png" href="./assets/app-logo.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #1d2024;
+      --sidebar: #24282d;
+      --panel: #25292e;
+      --panel-2: #202429;
+      --line: #383e45;
+      --text: #e6e9ed;
+      --muted: #9da6b1;
+      --blue: #4b83bd;
+      --blue-hover: #5b94d0;
+      --green: #84bea0;
+      --amber: #d7ad71;
+      --red: #d98585;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      min-width: 720px;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 Inter, "Segoe UI", system-ui, sans-serif;
+    }
+    button, input { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    .app { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar {
+      display: flex; flex-direction: column; padding: 22px 12px 14px;
+      background: var(--sidebar); border-right: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 0 9px 28px; }
+    .brand-mark {
+      display: grid; place-items: center; width: 31px; height: 31px; border-radius: 9px;
+      background: #355a81; color: #e9f4ff; font-size: 15px; font-weight: 750;
+    }
+    .brand-name { font-weight: 650; letter-spacing: .01em; }
+    .brand-sub { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .nav { display: grid; gap: 6px; }
+    .nav button {
+      position: relative; display: flex; align-items: center; gap: 12px; height: 40px;
+      border: 0; border-radius: 7px; padding: 0 11px; color: #aeb6bf;
+      background: transparent; text-align: left;
+    }
+    .nav button:hover { background: #30363c; color: var(--text); }
+    .nav button.active { background: #30445a; color: #eef6ff; }
+    .nav button.active::before {
+      position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 4px;
+      background: #78ade0; content: "";
+    }
+    .nav-icon { width: 18px; color: #aeb8c2; text-align: center; font-size: 16px; }
+    .side-spacer { flex: 1; }
+    .runtime-card { margin: 12px 3px 4px; padding: 12px 10px; border: 1px solid var(--line); border-radius: 8px; background: #202429; }
+    .runtime-title { margin-bottom: 8px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+    .runtime-row { display: flex; align-items: center; gap: 7px; margin: 6px 0; font-size: 12px; }
+    .dot { width: 7px; height: 7px; border-radius: 100%; background: var(--green); flex: 0 0 auto; }
+    .dot.off { background: var(--amber); }
+    main { min-width: 0; display: flex; flex-direction: column; }
+    .topbar { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 29px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    .topbar-right { display: flex; align-items: center; gap: 18px; }
+    .quiet-button { padding: 6px 9px; color: var(--muted); background: transparent; border: 0; }
+    .quiet-button:hover { color: var(--text); }
+    .content { width: min(1190px, 100%); margin: 0 auto; padding: 29px 29px 24px; flex: 1; }
+    .title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; margin-bottom: 23px; }
+    h1 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 650; letter-spacing: -.02em; }
+    .subtitle { margin-top: 6px; color: var(--muted); font-size: 13px; }
+    .button-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .btn {
+      min-height: 35px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 0 13px; border: 1px solid #444b53; border-radius: 6px; background: #2a2f35;
+      color: #d9dfe5; font-size: 12px; font-weight: 530; transition: background .12s, border-color .12s;
+    }
+    .btn:hover { background: #343b43; border-color: #59636d; }
+    .btn.primary { border-color: var(--blue); background: var(--blue); color: white; }
+    .btn.primary:hover { background: var(--blue-hover); }
+    .btn:disabled { opacity: .43; cursor: not-allowed; }
+    .btn.small { min-height: 29px; padding: 0 10px; font-size: 11px; }
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 13px; margin-bottom: 20px; }
+    .stat { min-height: 87px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    .stat-label { color: var(--muted); font-size: 12px; }
+    .stat-value { margin-top: 4px; font-size: 23px; font-weight: 650; }
+    .stat-hint { float: right; margin-top: 13px; color: #aeb8c2; font-size: 11px; }
+    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 18px 0 14px; }
+    .search-wrap { position: relative; flex: 1; max-width: 460px; }
+    .search-icon { position: absolute; top: 9px; left: 12px; color: var(--muted); font-size: 15px; }
+    input {
+      width: 100%; height: 36px; border: 1px solid #41474f; border-radius: 6px;
+      outline: none; padding: 0 12px; background: #202429; color: var(--text);
+    }
+    input:focus { border-color: #5c8fbe; box-shadow: 0 0 0 2px #4b83bd22; }
+    .search-wrap input { padding-left: 35px; }
+    input::placeholder { color: #828c97; }
+    .folder-form { display: none; align-items: center; gap: 8px; padding: 12px; margin-bottom: 13px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); }
+    .folder-form.visible { display: flex; }
+    .folder-form input { flex: 1; }
+    .table-wrap { overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    thead { background: #21252a; }
+    th { height: 40px; padding: 0 12px; color: #aeb7c0; font-size: 11px; font-weight: 550; text-align: left; border-bottom: 1px solid var(--line); }
+    td { height: 58px; padding: 8px 12px; border-bottom: 1px solid #343a40; color: #dce1e6; font-size: 12px; vertical-align: middle; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #2c3238; }
+    th:nth-child(1) { width: 27%; }
+    th:nth-child(2) { width: 19%; }
+    th:nth-child(3) { width: 14%; }
+    th:nth-child(4) { width: 25%; }
+    th:nth-child(5) { width: 15%; }
+    .app-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .app-icon { position: relative; display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; overflow: hidden; border: 1px solid #424b55; border-radius: 7px; background: #2d3946; color: #a9d2fa; font-weight: 700; }
+    .app-icon img { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); object-fit: contain; background: #2d3946; }
+    .app-icon.large { width: 46px; height: 46px; border-radius: 10px; font-size: 17px; }
+    .name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .path-text { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 20px; background: #30353a; color: #c0c8d0; font-size: 10px; white-space: nowrap; }
+    .badge.sud { color: #a7d6ba; background: #25382e; }
+    .badge.wine { color: #e0bd88; background: #3a3023; }
+    .badge.system { color: #a9c9ed; background: #293747; }
+    .badge.added { color: #e0bd88; background: #3a3023; }
+    .badge.error { color: #e2a2a2; background: #3b2929; }
+    .filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 15px 0 12px; }
+    .filter-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 31px; padding: 0 11px; border: 1px solid #41474f; border-radius: 18px; background: #24292e; color: #b7c0c9; font-size: 11px; }
+    .filter-chip:hover { border-color: #59636d; color: var(--text); }
+    .filter-chip.active { border-color: #4b83bd; background: #2b4056; color: #e7f2ff; }
+    .filter-count { color: #aab4bd; font-variant-numeric: tabular-nums; }
+    .layout-toggle { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid #41474f; border-radius: 7px; background: #202429; }
+    .layout-button { min-height: 28px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #aeb7c0; font-size: 11px; }
+    .layout-button:hover { color: var(--text); }
+    .layout-button.active { background: #344a61; color: #eef6ff; }
+    .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+    .app-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    .app-card:hover { border-color: #4b5661; background: #292e34; }
+    .app-card-head { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .app-card-name { min-width: 0; flex: 1; font-weight: 600; }
+    .app-card-subtitle { margin-top: 3px; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .app-card-path { margin-top: 13px; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .app-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+    .icon-button { display: inline-grid; place-items: center; width: 29px; height: 29px; flex: 0 0 auto; padding: 0; border: 1px solid #424a52; border-radius: 6px; background: #272c31; color: #9da6b1; font-size: 16px; line-height: 1; }
+    .icon-button:hover { border-color: #788493; color: #f0c66f; }
+    .icon-button.is-favorite { border-color: #765d31; color: #f0c66f; background: #3a3023; }
+    .status-ready { color: #aab4bd; }
+    .status-running { color: var(--green); }
+    .empty { padding: 36px 20px; text-align: center; color: var(--muted); }
+    .empty strong { display: block; margin-bottom: 6px; color: #d9dfe5; font-size: 14px; }
+    .section-heading { display: flex; align-items: flex-end; justify-content: space-between; margin: 25px 0 12px; }
+    h2 { margin: 0; font-size: 15px; font-weight: 620; }
+    .section-note { color: var(--muted); font-size: 11px; }
+    .running-list { display: grid; gap: 10px; }
+    .running-card { display: flex; align-items: center; gap: 13px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    .running-card .app-icon { width: 36px; height: 36px; }
+    .running-main { min-width: 0; flex: 1; }
+    .running-title { font-weight: 570; }
+    .running-meta { margin-top: 3px; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .running-state { min-width: 90px; text-align: right; color: var(--green); font-size: 11px; }
+    .running-state.done { color: var(--muted); }
+    .running-actions { display: grid; justify-items: end; gap: 6px; }
+    .running-actions .btn { min-width: 90px; }
+    .footnote { margin-top: 13px; color: var(--muted); font-size: 11px; }
+    .statusbar { height: 35px; display: flex; justify-content: space-between; align-items: center; padding: 0 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+    .statusbar-left { display: flex; align-items: center; gap: 8px; }
+    .toast { position: fixed; right: 24px; bottom: 52px; max-width: 420px; padding: 11px 15px; border: 1px solid #4b555f; border-radius: 7px; background: #30363c; box-shadow: 0 9px 28px #0006; color: var(--text); opacity: 0; pointer-events: none; transform: translateY(8px); transition: .18s; }
+    .toast.visible { opacity: 1; transform: translateY(0); }
+    .toast.error { border-color: #9c5d5d; }
+    .modal-backdrop { display: none; position: fixed; inset: 0; place-items: center; background: #0008; }
+    .modal-backdrop.visible { display: grid; }
+    .modal { width: min(380px, calc(100vw - 32px)); padding: 21px; border: 1px solid var(--line); border-radius: 10px; background: #272c31; box-shadow: 0 20px 70px #0008; }
+    .modal h2 { font-size: 17px; }
+    .modal h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 620; }
+    .modal p { color: var(--muted); font-size: 12px; }
+    .modal a { color: #9abaff; font-size: 12px; }
+    .modal select { width: 100%; height: 38px; margin-top: 6px; border: 1px solid #41474f; border-radius: 6px; padding: 0 10px; background: #202429; color: var(--text); font: inherit; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+    @media (max-width: 850px) {
+      .app { grid-template-columns: 68px minmax(0,1fr); }
+      .sidebar { padding-inline: 8px; }
+      .brand { justify-content: center; padding-inline: 0; }
+      .brand-copy, .nav-label, .runtime-title, .runtime-row span:last-child { display: none; }
+      .nav button { justify-content: center; padding: 0; }
+      .nav-icon { font-size: 17px; }
+      .runtime-card { padding: 11px; text-align: center; }
+      .runtime-row { justify-content: center; }
+      .content { padding-inline: 18px; }
+      .topbar { padding-inline: 18px; }
+      th:nth-child(4), td:nth-child(4) { display: none; }
+      th:nth-child(1) { width: 35%; }
+      th:nth-child(2) { width: 25%; }
+      th:nth-child(3) { width: 18%; }
+      th:nth-child(5) { width: 22%; }
+    }
+    /* Window frame and navy desktop style inspired by the supplied reference. */
+    :root {
+      --bg: #0e131d;
+      --sidebar: #151c29;
+      --panel: #171f2d;
+      --panel-2: #141b27;
+      --line: #2d3b51;
+      --text: #e8edf7;
+      --muted: #9aa8be;
+      --blue: #5267ed;
+      --blue-hover: #6277ff;
+      --green: #59d6a4;
+      --amber: #f0bd62;
+      --red: #e58585;
+    }
+    body { min-width: 800px; background: var(--bg); }
+    .app {
+      display: grid; grid-template-columns: 200px minmax(0, 1fr);
+      grid-template-rows: 36px 32px minmax(0, 1fr) 42px; min-height: 100vh;
+      background: var(--bg);
+    }
+    .windowbar {
+      grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center;
+      justify-content: space-between; padding: 0 8px 0 16px; background: #0c111b;
+      color: #e4e9f4; user-select: none;
+    }
+    .window-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
+    .window-title { font-size: 12px; font-weight: 650; white-space: nowrap; }
+    .window-subtitle { color: #8d99ad; font-size: 11px; white-space: nowrap; }
+    .brand-mark { display: block; width: 32px; height: 32px; border-radius: 0; background: transparent; object-fit: contain; color: transparent; font-size: 0; box-shadow: none; }
+    .menubar { position: relative; grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 22px; padding: 0 16px; border-bottom: 1px solid #293549; background: #151b27; }
+    .menu-button { border: 0; padding: 4px 0; background: transparent; color: #aeb8c9; font-size: 11px; }
+    .menu-button:hover { color: #fff; }
+    .menu-popup { position: absolute; z-index: 20; top: 31px; left: 8px; min-width: 180px; padding: 5px; border: 1px solid #34425a; border-radius: 8px; background: #192130; box-shadow: 0 12px 30px #0008; }
+    .menu-popup button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 5px; background: transparent; color: #dce5f3; font-size: 12px; text-align: left; }
+    .menu-popup button:hover { background: #2c3e5e; }
+    .sidebar { grid-column: 1; grid-row: 3; min-height: 0; padding: 24px 11px 14px; border-right: 1px solid #283449; background: var(--sidebar); }
+    .nav { gap: 8px; }
+    .nav button { height: 40px; gap: 12px; border-radius: 13px; padding: 0 12px; color: #a9b3c3; font-size: 12px; }
+    .nav button:hover { background: #202c40; color: #edf2fb; }
+    .nav button.active { background: #2c3e5e; color: #edf3ff; font-weight: 600; }
+    .nav button.active::before { display: none; }
+    .nav-icon { color: #aab7ca; font-size: 16px; }
+    .nav-icon svg { display: block; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+    main { grid-column: 2; grid-row: 3; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #0f1520; }
+    .content { width: 100%; max-width: none; min-height: 0; margin: 0; padding: 26px 28px 18px; overflow: auto; }
+    .title-row { align-items: center; margin-bottom: 31px; }
+    h1 { font-size: 27px; font-weight: 650; letter-spacing: -.025em; }
+    .subtitle { margin-top: 5px; font-size: 13px; }
+    .button-row { gap: 8px; }
+    .btn { min-height: 36px; padding: 0 14px; border-color: #35445c; border-radius: 12px; background: #1b2433; color: #dce5f3; font-size: 12px; }
+    .btn:hover { border-color: #526887; background: #253149; }
+    .btn.primary { border-color: var(--blue); background: var(--blue); color: #fff; }
+    .btn.primary:hover { background: var(--blue-hover); }
+    .btn.small { min-height: 32px; border-radius: 11px; padding: 0 12px; font-size: 11px; }
+    .stats { display: none; }
+    .toolbar { gap: 12px; margin: 0 0 20px; }
+    .search-wrap { max-width: 432px; }
+    input { height: 40px; border-color: #34425a; border-radius: 13px; background: #192130; }
+    .search-icon { top: 11px; left: 13px; }
+    .layout-toggle { border-color: #34425a; border-radius: 11px; background: #192130; }
+    .layout-button { border-radius: 8px; }
+    .layout-button.active { background: #33486a; }
+    .table-wrap { border-color: #34425a; border-radius: 16px; background: var(--panel); }
+    thead { background: #1c2738; }
+    th { height: 43px; padding: 0 16px; border-bottom-color: #34425a; color: #aebbd0; font-size: 11px; }
+    td { height: 80px; padding: 10px 16px; border-bottom-color: #2b394e; color: #e2e8f2; font-size: 12px; }
+    tbody tr:hover { background: #1c293b; }
+    th:nth-child(1) { width: 28%; }
+    th:nth-child(2) { width: 17%; }
+    th:nth-child(3) { width: 18%; }
+    th:nth-child(4) { width: 23%; }
+    th:nth-child(5) { width: 14%; }
+    body[data-active-view="dashboard"] #appsListView th:nth-child(4), body[data-active-view="dashboard"] #appsListView td:nth-child(4) { display: none; }
+    body[data-active-view="dashboard"] #appsListView th:nth-child(1) { width: 36%; }
+    body[data-active-view="dashboard"] #appsListView th:nth-child(2) { width: 16%; }
+    body[data-active-view="dashboard"] #appsListView th:nth-child(3) { width: 18%; }
+    body[data-active-view="dashboard"] #appsListView th:nth-child(5) { width: 30%; }
+    .app-icon { width: 28px; height: 28px; border-color: #394a61; border-radius: 7px; background: #25354a; color: #c0d8f6; }
+    .app-icon img { background: #25354a; }
+    .badge { padding: 5px 9px; background: #263248; font-size: 10px; }
+    .badge.sud { color: #64d5a5; background: #203b39; }
+    .badge.wine, .badge.added { color: #e9bd68; background: #3b3326; }
+    .badge.system { color: #b2c9ed; background: #293951; }
+    .badge.error { color: #e9a1a1; background: #3b292f; }
+    .icon-button { border-color: transparent; border-radius: 10px; background: #222c3b; color: #9daac0; }
+    .icon-button:hover { background: #2c3b51; color: #f1c66c; }
+    .icon-button.is-favorite { border-color: #725d31; background: #3b3326; color: #f0c66f; }
+    .filter-chip { border-color: #35445c; border-radius: 18px; background: #1a2332; }
+    .filter-chip.active { border-color: #5267ed; background: #2d4164; }
+    .app-card, .running-card { border-color: #34425a; border-radius: 14px; background: var(--panel); }
+    .app-card:hover { border-color: #526786; background: #1c293b; }
+    .statusbar { grid-column: 1 / -1; grid-row: 4; height: 42px; padding: 0 18px; border-top: 1px solid #2b394e; background: #121925; color: #a8b4c8; font-size: 10px; }
+    .statusbar-left { gap: 8px; }
+    .runtime-row { display: inline-flex; gap: 6px; margin: 0 0 0 10px; font-size: 10px; }
+    .dot { width: 6px; height: 6px; background: #59d6a4; }
+    .dot.off { background: #e8ad57; }
+    .modal { border-color: #35445c; border-radius: 14px; background: #182131; }
+    .modal select { border-color: #35445c; border-radius: 10px; background: #111a28; }
+    .toast { border-color: #3c4c64; border-radius: 12px; background: #202c3e; }
+    .folder-form { border-color: #34425a; border-radius: 13px; background: #161f2d; }
+    .root-count { display: none; }
+    body[data-active-view="dashboard"] .layout-toggle { display: none; }
+    @media (max-width: 850px) {
+      body { min-width: 720px; }
+      .app { grid-template-columns: 68px minmax(0, 1fr); }
+      .sidebar { padding: 18px 7px 10px; }
+      .nav-label { display: none; }
+      .nav button { justify-content: center; padding: 0; }
+      .nav-icon { font-size: 18px; }
+      .content { padding-inline: 18px; }
+      .window-identity { gap: 10px; }
+      .search-wrap { max-width: none; }
+    }
+  </style>
+</head>
+<body data-active-view="dashboard">
+  <div class="app" id="appWindow">
+    <header class="windowbar">
+      <div class="window-identity">
+        <div class="window-title">WinBridge</div>
+        <div class="window-subtitle">Windows Application Compatibility</div>
+        <img class="brand-mark" src="/assets/app-logo.png" alt="WinBridge logo">
+      </div>
+    </header>
+    <nav class="menubar" aria-label="Menu de l’application">
+      <button class="menu-button" id="fileMenu" aria-haspopup="menu" aria-expanded="false">File</button>
+      <button class="menu-button" id="viewMenu">View</button>
+      <button class="menu-button" id="toolsMenu">Tools</button>
+      <button class="menu-button" id="helpMenu">Help</button>
+      <div class="menu-popup" id="filePopup" role="menu" hidden>
+        <button type="button" id="fileAddFolder" role="menuitem">Add Application Folder…</button>
+        <button type="button" id="fileQuit" role="menuitem">Quit</button>
+      </div>
+    </nav>
+    <aside class="sidebar">
+      <nav class="nav" aria-label="Navigation principale">
+        <button class="active" data-view="dashboard"><span class="nav-icon"><svg viewBox="0 0 18 18"><rect x="2.5" y="2.5" width="5" height="5" rx="1"/><rect x="10.5" y="2.5" width="5" height="5" rx="1"/><rect x="2.5" y="10.5" width="5" height="5" rx="1"/><rect x="10.5" y="10.5" width="5" height="5" rx="1"/></svg></span><span class="nav-label">Dashboard</span></button>
+        <button data-view="applications"><span class="nav-icon"><svg viewBox="0 0 18 18"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="M2.5 7h13M6 7v8"/></svg></span><span class="nav-label">Applications</span></button>
+        <button data-view="installed"><span class="nav-icon"><svg viewBox="0 0 18 18"><rect x="3" y="2.5" width="12" height="13" rx="2"/><path d="M6 6h6M6 9h6M6 12h4"/></svg></span><span class="nav-label">Installed</span></button>
+        <button data-view="favorites"><span class="nav-icon"><svg viewBox="0 0 18 18"><path d="m9 2.5 2 4.1 4.5.7-3.25 3.2L13 15l-4-2.2L5 15l.75-4.5L2.5 7.3 7 6.6z"/></svg></span><span class="nav-label">Favorites</span></button>
+        <button data-view="running"><span class="nav-icon"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="6.5"/><path d="M9 5v4l2.5 1.5"/></svg></span><span class="nav-label">Running</span></button>
+        <button id="sideHelpButton"><span class="nav-icon"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="6.5"/><path d="M7.1 7a2 2 0 1 1 3.4 1.4c-.9.85-1.5 1.1-1.5 2.1M9 13h.01"/></svg></span><span class="nav-label">Help</span></button>
+      </nav>
+    </aside>
+
+    <main>
+      <section class="content">
+        <div class="title-row">
+          <div>
+            <h1 id="pageTitle">Installed Applications</h1>
+            <div class="subtitle" id="pageSubtitle">0 applications installed</div>
+          </div>
+          <div class="button-row">
+            <button class="btn primary" id="folderToggle"><span>＋</span> Add New Application</button>
+          </div>
+        </div>
+
+        <div class="folder-form" id="folderForm">
+          <input id="folderPath" type="text" placeholder="Folder path, e.g. ~/Downloads" autocomplete="off">
+          <button class="btn primary" id="scanButton">Add Folder</button>
+          <button class="btn" id="folderCancel">Cancel</button>
+        </div>
+
+        <div class="toolbar" id="appToolbar">
+          <div class="search-wrap"><span class="search-icon">⌕</span><input id="searchInput" type="search" placeholder="Search Applications..."></div>
+          <span class="section-note root-count" id="rootCount">Indexed folders: 0</span>
+          <button class="btn" id="uninstallButton">Manage Wine Apps</button>
+          <button class="btn" id="refreshButton"><span>↻</span> Refresh</button>
+          <div class="layout-toggle" role="group" aria-label="Mode d’affichage">
+            <button type="button" class="layout-button active" data-layout="list">☰ List</button>
+            <button type="button" class="layout-button" data-layout="grid">▦ Grid</button>
+          </div>
+        </div>
+
+        <section id="appsSection">
+          <div class="table-wrap" id="appsListView">
+            <table>
+              <thead><tr><th>Title</th><th>Architecture</th><th>Status</th><th>Location</th><th>Actions</th></tr></thead>
+              <tbody id="appsBody"><tr><td colspan="5"><div class="empty"><strong>Loading applications…</strong>Scanning indexed folders and the active Wine prefix.</div></td></tr></tbody>
+            </table>
+          </div>
+          <div class="app-grid" id="appsGrid" hidden></div>
+          <div class="footnote" id="appsFootnote">Compatible AMD64 applications use SUD when possible. Other applications are launched with Wine.</div>
+        </section>
+
+        <section id="installedSection" hidden>
+          <div class="section-heading"><h2>Installed Applications</h2><span class="section-note" id="winePrefix">Prefix: searching…</span></div>
+          <div class="filter-row" role="group" aria-label="Filter installed applications">
+            <button class="filter-chip active" type="button" data-installed-filter="all">All <span class="filter-count" id="installedAllCount">0</span></button>
+            <button class="filter-chip" type="button" data-installed-filter="system">Windows System <span class="filter-count" id="installedSystemCount">0</span></button>
+            <button class="filter-chip" type="button" data-installed-filter="added">Added / Unknown <span class="filter-count" id="installedAddedCount">0</span></button>
+          </div>
+          <div class="table-wrap" id="installedListView">
+            <table>
+              <thead><tr><th>Title</th><th>Architecture</th><th>Category</th><th>Location</th><th>Actions</th></tr></thead>
+              <tbody id="installedBody"><tr><td colspan="5"><div class="empty"><strong>Searching installed applications…</strong>Scanning Program Files in the Wine prefix.</div></td></tr></tbody>
+            </table>
+          </div>
+          <div class="app-grid" id="installedGrid" hidden></div>
+          <div class="footnote">Classification uses the executable name and folder. “Added / Unknown” does not guarantee installation date or safety. Installed applications are launched with Wine.</div>
+        </section>
+
+        <section id="favoritesSection" hidden>
+          <div class="section-heading"><h2>Favorites</h2><span class="section-note" id="favoriteCount">0 applications</span></div>
+          <div class="table-wrap" id="favoritesListView">
+            <table>
+              <thead><tr><th>Title</th><th>Architecture</th><th>Mode / category</th><th>Location</th><th>Actions</th></tr></thead>
+              <tbody id="favoritesBody"></tbody>
+            </table>
+          </div>
+          <div class="app-grid" id="favoritesGrid" hidden></div>
+          <div class="footnote">Use the star to add or remove an application from your favorites. Favorites are saved between sessions.</div>
+        </section>
+
+        <section id="runningSection" hidden>
+          <div class="section-heading"><h2>Running Applications</h2><span class="section-note">Status updates automatically</span></div>
+          <div class="running-list" id="runningList"></div>
+          <div class="footnote">This list tracks programs started from this dashboard. Stop asks the application to close normally; force stop may lose unsaved work.</div>
+        </section>
+      </section>
+    </main>
+    <footer class="statusbar">
+      <div class="statusbar-left"><i class="dot"></i><span>Active Runtime: SUD (experimental) / Wine fallback</span><span class="runtime-row" id="wineRuntime"><i class="dot off"></i><span>Wine · checking…</span></span></div>
+      <span id="updatedLabel">Ready</span>
+    </footer>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="modal-backdrop" id="quitModal" role="dialog" aria-modal="true" aria-labelledby="quitTitle">
+    <div class="modal"><h2 id="quitTitle">Close the dashboard?</h2><p>Applications that are already running will continue.</p><div class="modal-actions"><button class="btn" id="quitCancel">Cancel</button><button class="btn primary" id="quitConfirm">Close</button></div></div>
+  </div>
+  <div class="modal-backdrop" id="uninstallModal" role="dialog" aria-modal="true" aria-labelledby="uninstallTitle">
+    <div class="modal">
+      <h2 id="uninstallTitle">Manage Wine Applications</h2>
+      <p>Select a program registered in the active Wine prefix. Wine will run its uninstaller.</p>
+      <label for="uninstallerSelect" class="section-note">Application</label>
+      <select id="uninstallerSelect"><option value="">Loading…</option></select>
+      <div class="modal-actions"><button class="btn" id="uninstallCancel">Cancel</button><button class="btn primary" id="uninstallConfirm" disabled>Uninstall</button></div>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal">
+      <h2 id="helpTitle">WinBridge help</h2>
+      <p>Browse PE executables, launch supported programs through SUD or Wine, and follow applications started from this dashboard.</p>
+      <h3>PyCharm menu hidden?</h3>
+      <p>Recent JetBrains versions may hide the main menu under the hamburger menu. Press <kbd>Alt+\</kbd> to expand it. To keep it visible, open Settings with <kbd>Ctrl+Alt+S</kbd>, then choose <strong>Appearance &amp; Behavior → Appearance → Main menu → Show above Main Toolbar</strong>.</p>
+      <p>This is a JetBrains interface setting; Wine and WinBridge do not crop the menu.</p>
+      <a href="https://www.jetbrains.com/help/pycharm/new-ui.html" target="_blank" rel="noopener noreferrer">PyCharm UI documentation</a>
+      <div class="modal-actions"><button class="btn primary" id="helpClose">Close</button></div>
+    </div>
+  </div>
+  <script>
+    const state = { apps: [], installedApps: [], roots: [], jobs: [], uninstallers: [], view: "dashboard", installedFilter: "all", layout: "list", wineAvailable: false, winePrefix: "" };
+    const $ = (selector) => document.querySelector(selector);
+    const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+    const fmtSize = (bytes) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} Ko` : `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
+    const modeInfo = (app) => app.mode === "sud" ? ["SUD · Wine fallback", "sud"] : app.mode === "wine" ? ["Wine · i386", "wine"] : ["Unsupported", "error"];
+    let toastTimer;
+
+    async function request(url, options = {}) {
+      const response = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP error ${response.status}`);
+      return data;
+    }
+    function toast(message, error = false) {
+      const el = $("#toast"); el.textContent = message; el.classList.toggle("error", error); el.classList.add("visible");
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("visible"), 3300);
+    }
+    function filteredApps() {
+      const query = $("#searchInput").value.trim().toLocaleLowerCase();
+      return state.apps.filter((app) => `${app.name} ${app.folder} ${app.architecture}`.toLocaleLowerCase().includes(query));
+    }
+    function appIcon(app, large = false) {
+      const initial = esc((app.name || "?").slice(0, 1).toUpperCase());
+      const iconUrl = app.path ? `/api/icon?path=${encodeURIComponent(app.path)}` : "";
+      const icon = iconUrl ? `<img src="${iconUrl}" alt="" loading="lazy" onerror="this.style.display='none'">` : "";
+      return `<div class="app-icon${large ? " large" : ""}" aria-hidden="true">${initial}${icon}</div>`;
+    }
+    function favoriteButton(app) {
+      const active = Boolean(app.favorite);
+      const label = active ? "Remove from favorites" : "Add to favorites";
+      return `<button type="button" class="icon-button${active ? " is-favorite" : ""}" data-favorite-path="${esc(app.path)}" aria-label="${label}" aria-pressed="${active}" title="${label}">${active ? "★" : "☆"}</button>`;
+    }
+    function runButton(app, installed = false) {
+      const stopping = app.status === "Stopping";
+      const running = app.status === "En cours" || stopping;
+      const blocked = running || (installed ? !state.wineAvailable : app.mode === "unsupported" || (app.mode === "wine" && !state.wineAvailable));
+      const pathAttribute = installed ? "data-run-installed" : "data-run";
+      const title = blocked && !running ? (installed || app.mode === "wine" ? "Wine is not installed" : "Unsupported architecture") : "";
+      return `<button class="btn small ${blocked ? "" : "primary"}" ${blocked ? "disabled" : `${pathAttribute}="${esc(app.path)}"`} title="${title}">${stopping ? "Stopping…" : running ? "Active" : "Run"}</button>`;
+    }
+    function appStatus(app, installed = false) {
+      const stopping = app.status === "Stopping";
+      const active = stopping || app.status === "En cours";
+      const label = stopping ? "◌ Stopping" : active ? "● Active" : installed ? "Installed" : "Ready";
+      return `<span class="${active ? "status-running" : "status-ready"}">${label}</span>`;
+    }
+    function appCard(app, installed = false) {
+      const subtitle = installed
+        ? `${app.category === "system" ? "Windows System" : "Added / Unknown"} · ${app.architecture}`
+        : modeInfo(app)[0];
+      return `<article class="app-card">
+        <div class="app-card-head">${appIcon(app, true)}<div class="app-card-name"><div class="name-text" title="${esc(app.name)}">${esc(app.name)}</div><div class="app-card-subtitle">${esc(subtitle)}</div></div>${favoriteButton(app)}</div>
+        <div class="app-card-path" title="${esc(app.folder)}">${esc(app.folder)}</div>
+        <div class="app-card-actions">${appStatus(app, installed)}${runButton(app, installed)}</div>
+      </article>`;
+    }
+    function updateLayoutViews() {
+      document.querySelectorAll("[data-layout]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.layout === state.layout);
+      });
+      for (const prefix of ["apps", "installed", "favorites"]) {
+        const list = $(`#${prefix}ListView`);
+        const grid = $(`#${prefix}Grid`);
+        if (list) list.hidden = state.layout !== "list";
+        if (grid) grid.hidden = state.layout !== "grid";
+      }
+    }
+    function renderApps() {
+      const rows = filteredApps();
+      $("#appsBody").innerHTML = rows.length ? rows.map((app) => {
+        const [mode, className] = modeInfo(app);
+        const action = runButton(app);
+        return `<tr>
+          <td><div class="app-name">${appIcon(app)}<div class="name-text" title="${esc(app.name)}">${esc(app.name)}</div></div></td>
+          <td>${esc(app.architecture)}</td>
+          <td><span class="badge ${className}">${mode}</span></td>
+          <td><div class="path-text" title="${esc(app.folder)}">${esc(app.folder)}</div><div class="section-note">${fmtSize(app.size)}</div></td>
+          <td><div class="button-row">${favoriteButton(app)}${appStatus(app)}${action}</div></td>
+        </tr>`;
+      }).join("") : `<tr><td colspan="5"><div class="empty"><strong>${state.apps.length ? "No results" : "No .exe files found"}</strong>${state.apps.length ? "Try a different search." : "Add the folder containing your Windows programs."}</div></td></tr>`;
+      $("#appsGrid").innerHTML = rows.length ? rows.map((app) => appCard(app)).join("") : `<div class="empty"><strong>${state.apps.length ? "No results" : "No .exe files found"}</strong>${state.apps.length ? "Try a different search." : "Add the folder containing your Windows programs."}</div>`;
+      $("#rootCount").textContent = `Indexed folders: ${state.roots.length}`;
+      updateLayoutViews();
+      if (state.view === "dashboard") renderRecent();
+    }
+    function renderInstalled() {
+      const query = $("#searchInput").value.trim().toLocaleLowerCase();
+      const systemCount = state.installedApps.filter((app) => app.category === "system").length;
+      const addedCount = state.installedApps.length - systemCount;
+      $("#installedAllCount").textContent = state.installedApps.length;
+      $("#installedSystemCount").textContent = systemCount;
+      $("#installedAddedCount").textContent = addedCount;
+      document.querySelectorAll("[data-installed-filter]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.installedFilter === state.installedFilter);
+      });
+      const rows = state.installedApps.filter((app) => {
+        const category = app.category === "system" ? "system" : "added";
+        return (state.installedFilter === "all" || category === state.installedFilter)
+          && `${app.name} ${app.folder} ${app.architecture}`.toLocaleLowerCase().includes(query);
+      });
+      $("#winePrefix").textContent = `Prefix: ${state.winePrefix || "not found"}`;
+      if (state.view === "installed") $("#rootCount").textContent = `Wine prefix: ${state.winePrefix || "not found"}`;
+      $("#installedBody").innerHTML = rows.length ? rows.map((app) => {
+        const category = app.category === "system" ? ["Windows System", "system"] : ["Added / Unknown", "added"];
+        const button = runButton(app, true);
+        return `<tr>
+          <td><div class="app-name">${appIcon(app)}<div class="name-text" title="${esc(app.name)}">${esc(app.name)}</div></div></td>
+          <td>${esc(app.architecture)}</td>
+          <td><span class="badge ${category[1]}">${category[0]}</span></td>
+          <td><div class="path-text" title="${esc(app.folder)}">${esc(app.folder)}</div><div class="section-note">${fmtSize(app.size)}</div></td>
+          <td><div class="button-row">${favoriteButton(app)}${appStatus(app, true)}${button}</div></td>
+        </tr>`;
+      }).join("") : `<tr><td colspan="5"><div class="empty"><strong>${state.installedApps.length ? "No results" : "No installed .exe applications found"}</strong>${state.installedApps.length ? "Try another term or category." : "Install an application with Wine, then refresh this page."}</div></td></tr>`;
+      $("#installedGrid").innerHTML = rows.length ? rows.map((app) => appCard(app, true)).join("") : `<div class="empty"><strong>${state.installedApps.length ? "No results" : "No installed .exe applications found"}</strong>${state.installedApps.length ? "Try another term or category." : "Install an application with Wine, then refresh this page."}</div>`;
+      updateLayoutViews();
+    }
+    function renderRecent() {
+      const query = $("#searchInput").value.trim().toLocaleLowerCase();
+      const recent = state.installedApps
+        .filter((app) => `${app.name} ${app.folder} ${app.architecture}`.toLocaleLowerCase().includes(query))
+        .slice(0, 30);
+      if (state.view !== "dashboard") return;
+      $("#appsBody").innerHTML = recent.length ? recent.map((app) => {
+        const category = app.category === "system" ? ["Windows System", "system"] : ["Installed", "added"];
+        return `<tr><td><div class="app-name">${appIcon(app)}<div class="name-text" title="${esc(app.name)}">${esc(app.name)}</div></div></td><td>${esc(app.architecture)}</td><td><span class="badge ${category[1]}">${category[0]}</span></td><td><div class="path-text" title="${esc(app.folder)}">${esc(app.folder)}</div></td><td><div class="button-row">${favoriteButton(app)}${appStatus(app, true)}${runButton(app, true)}</div></td></tr>`;
+      }).join("") : `<tr><td colspan="5"><div class="empty"><strong>${state.installedApps.length ? "No results" : "No installed applications found"}</strong>${state.installedApps.length ? "Try a different search." : "Install an application into the active Wine prefix, or browse Applications to launch an .exe."}</div></td></tr>`;
+      $("#appsGrid").innerHTML = recent.length ? recent.map((app) => appCard(app, true)).join("") : `<div class="empty"><strong>${state.installedApps.length ? "No results" : "No installed applications found"}</strong>${state.installedApps.length ? "Try a different search." : "Install an application into the active Wine prefix, or browse Applications to launch an .exe."}</div>`;
+      $("#pageTitle").textContent = "Installed Applications";
+      $("#pageSubtitle").textContent = `${state.installedApps.length} applications installed`;
+      updateLayoutViews();
+    }
+    function renderFavorites() {
+      const query = $("#searchInput").value.trim().toLocaleLowerCase();
+      const unique = new Map();
+      for (const app of state.apps) unique.set(app.path, {...app, installed: false});
+      for (const app of state.installedApps) unique.set(app.path, {...app, installed: true});
+      const rows = [...unique.values()]
+        .filter((app) => app.favorite && `${app.name} ${app.folder} ${app.architecture}`.toLocaleLowerCase().includes(query))
+        .sort((a, b) => a.name.localeCompare(b.name, "en"));
+      $("#favoriteCount").textContent = `${rows.length} application${rows.length === 1 ? "" : "s"}`;
+      if (state.view === "favorites") $("#rootCount").textContent = `Favorites: ${rows.length}`;
+      $("#favoritesBody").innerHTML = rows.length ? rows.map((app) => {
+        const installed = app.installed;
+        const mode = installed
+          ? [app.category === "system" ? "Windows System" : "Added / Unknown", app.category === "system" ? "system" : "added"]
+          : modeInfo(app);
+        return `<tr><td><div class="app-name">${appIcon(app)}<div class="name-text" title="${esc(app.name)}">${esc(app.name)}</div></div></td><td>${esc(app.architecture)}</td><td><span class="badge ${mode[1]}">${esc(mode[0])}</span></td><td><div class="path-text" title="${esc(app.folder)}">${esc(app.folder)}</div></td><td><div class="button-row">${favoriteButton(app)}${appStatus(app, installed)}${runButton(app, installed)}</div></td></tr>`;
+      }).join("") : `<tr><td colspan="5"><div class="empty"><strong>${query ? "No results" : "No favorites yet"}</strong>${query ? "Try a different search." : "Select an application star to save it here."}</div></td></tr>`;
+      $("#favoritesGrid").innerHTML = rows.length ? rows.map((app) => appCard(app, app.installed)).join("") : `<div class="empty"><strong>${query ? "No results" : "No favorites yet"}</strong>${query ? "Try a different search." : "Select an application star to save it here."}</div>`;
+      updateLayoutViews();
+    }
+    function renderJobs() {
+      const active = state.jobs.filter((job) => job.state === "running" || job.state === "stopping");
+      const shown = state.view === "running" ? state.jobs : active;
+      $("#runningList").innerHTML = shown.length ? shown.map((job) => {
+        const running = job.state === "running" || job.state === "stopping";
+        const stopping = job.state === "stopping";
+        const elapsed = Math.max(0, Math.floor((Date.now() / 1000 - job.started)));
+        const timeLabel = stopping ? `${elapsed}s · ${job.stop_forced ? "force stop sent" : "stop requested"}` : running ? `${elapsed}s · session ${job.id}` : `Finished · code ${job.exit_code ?? "unknown"}`;
+        const mode = job.mode === "sud" ? "SUD with Wine fallback" : job.installed ? "Wine · installed" : "Wine i386";
+        const app = [...state.apps, ...state.installedApps].find((item) => item.path === job.path) || job;
+        const stopAction = job.state === "running"
+          ? `<button class="btn small" data-stop-job="${esc(job.id)}">Stop</button>`
+          : stopping && !job.stop_forced ? `<button class="btn small" data-force-stop-job="${esc(job.id)}">Force Stop</button>`
+          : stopping ? `<button class="btn small" disabled>Stopping…</button>` : "";
+        return `<article class="running-card">${appIcon(app)}<div class="running-main"><div class="running-title">${esc(job.name)}</div><div class="running-meta" title="${esc(job.path)}">${esc(job.path)} · ${mode}</div></div><div class="running-actions"><div class="running-state ${running ? "" : "done"}">${stopping ? "◌ Stopping" : running ? "● Active" : "○ Stopped"}<br><span class="section-note">${timeLabel}</span></div>${stopAction}</div></article>`;
+      }).join("") : `<div class="empty"><strong>No applications running</strong>Choose a program in Applications or Installed and select Run.</div>`;
+    }
+    async function loadApps() {
+      const data = await request("/api/apps"); state.apps = data.apps; state.roots = data.roots; renderApps();
+      renderFavorites();
+      $("#updatedLabel").textContent = `Updated ${new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}`;
+    }
+    async function loadInstalled() {
+      const data = await request("/api/installed");
+      state.installedApps = data.apps; state.winePrefix = data.prefix; renderInstalled(); renderFavorites(); renderRecent();
+    }
+    async function loadJobs() {
+      const data = await request("/api/running"); state.jobs = data.jobs;
+      const activeStates = new Map(state.jobs.filter((job) => job.state === "running" || job.state === "stopping").map((job) => [job.path, job.state]));
+      const statusFor = (path, installed) => activeStates.get(path) === "stopping" ? "Stopping" : activeStates.has(path) ? "Running" : installed ? "Installed" : "Ready";
+      state.apps = state.apps.map((app) => ({...app, status: statusFor(app.path, false)}));
+      state.installedApps = state.installedApps.map((app) => ({...app, status: statusFor(app.path, true)}));
+      renderJobs(); renderApps(); renderInstalled(); renderFavorites();
+    }
+    function setView(view) {
+      state.view = view;
+      document.body.dataset.activeView = view;
+      document.querySelectorAll(".nav button[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+      const runningView = view === "running";
+      const installedView = view === "installed";
+      const favoritesView = view === "favorites";
+      $("#pageTitle").textContent = runningView ? "Running Applications" : installedView ? "Installed Applications" : favoritesView ? "Favorites" : view === "applications" ? "Applications" : "Installed Applications";
+      $("#pageSubtitle").textContent = runningView ? "Track programs launched from this dashboard." : installedView ? `Applications found in ${state.winePrefix || "the active Wine prefix"}.` : favoritesView ? "Your saved applications, all in one place." : view === "applications" ? "Browse and launch PE executables on this machine." : `${state.installedApps.length} applications installed`;
+      $("#appsSection").hidden = runningView || installedView || favoritesView;
+      $("#installedSection").hidden = !installedView;
+      $("#favoritesSection").hidden = !favoritesView;
+      $("#runningSection").hidden = !runningView;
+      $("#appToolbar").hidden = runningView;
+      $("#folderToggle").hidden = runningView || installedView || favoritesView;
+      $("#uninstallButton").hidden = !(view === "dashboard" || installedView);
+      $("#refreshButton").hidden = runningView;
+      $("#folderForm").classList.remove("visible");
+      $("#searchInput").placeholder = installedView || view === "dashboard" ? "Search Applications..." : favoritesView ? "Search Favorites..." : "Search Applications...";
+      renderApps(); renderInstalled(); renderFavorites(); renderJobs();
+    }
+    async function toggleFavorite(path) {
+      const current = [...state.apps, ...state.installedApps].find((app) => app.path === path);
+      if (!current) return;
+      try {
+        const data = await request("/api/favorite", { method: "POST", body: JSON.stringify({path, favorite: !current.favorite}) });
+        state.apps = state.apps.map((app) => app.path === data.path ? {...app, favorite: data.favorite} : app);
+        state.installedApps = state.installedApps.map((app) => app.path === data.path ? {...app, favorite: data.favorite} : app);
+        renderApps(); renderInstalled(); renderFavorites();
+      toast(data.favorite ? "Added to favorites" : "Removed from favorites");
+      } catch (error) { toast(error.message, true); }
+    }
+    async function stopJob(id, force = false) {
+      if (force && !window.confirm("Force stop may lose unsaved work. Continue?")) return;
+      try {
+        await request("/api/stop", { method: "POST", body: JSON.stringify({id, force}) });
+        toast(force ? "Force stop sent" : "Stop requested");
+        await loadJobs();
+      } catch (error) { toast(error.message, true); }
+    }
+    async function openUninstaller() {
+      const select = $("#uninstallerSelect");
+      const confirmButton = $("#uninstallConfirm");
+      select.innerHTML = "<option value=''>Loading Wine applications…</option>";
+      confirmButton.disabled = true;
+      $("#uninstallModal").classList.add("visible");
+      try {
+        const data = await request("/api/uninstallers");
+        if (data.error) throw new Error(data.error);
+        state.uninstallers = data.apps;
+        select.innerHTML = data.apps.length
+          ? `<option value="">Select an application…</option>${data.apps.map((app) => `<option value="${esc(app.id)}">${esc(app.name)}</option>`).join("")}`
+          : "<option value=''>No applications registered by Wine</option>";
+      } catch (error) {
+        state.uninstallers = [];
+        select.innerHTML = `<option value="">${esc(error.message)}</option>`;
+        toast(error.message, true);
+      }
+    }
+    async function uninstallSelected() {
+      const selected = state.uninstallers.find((app) => app.id === $("#uninstallerSelect").value);
+      if (!selected) return;
+      if (!window.confirm(`Uninstall “${selected.name}” from the active Wine prefix?`)) return;
+      const button = $("#uninstallConfirm");
+      button.disabled = true; button.textContent = "Uninstalling…";
+      try {
+        const result = await request("/api/uninstall", { method: "POST", body: JSON.stringify({id: selected.id}) });
+        $("#uninstallModal").classList.remove("visible");
+        toast(`Uninstalled: ${result.name}`);
+        await loadInstalled(); await loadJobs();
+      } catch (error) { toast(error.message, true); }
+      finally { button.textContent = "Uninstall"; button.disabled = !$("#uninstallerSelect").value; }
+    }
+    async function runApp(path) {
+      try {
+        const data = await request("/api/run", { method: "POST", body: JSON.stringify({path}) });
+        toast(`Launching ${data.job.name} · PID ${data.job.pid}`);
+        await loadJobs();
+      } catch (error) { toast(error.message, true); }
+    }
+    async function runInstalled(path) {
+      try {
+        const data = await request("/api/run-installed", { method: "POST", body: JSON.stringify({path}) });
+        toast(`Launching ${data.job.name} with Wine · PID ${data.job.pid}`);
+        await loadJobs();
+      } catch (error) { toast(error.message, true); }
+    }
+
+    document.querySelectorAll(".nav button[data-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
+    const hideFileMenu = () => {
+      $("#filePopup").hidden = true;
+      $("#fileMenu").setAttribute("aria-expanded", "false");
+    };
+    const showHelp = () => { hideFileMenu(); $("#helpModal").classList.add("visible"); };
+    $("#sideHelpButton").addEventListener("click", showHelp);
+    $("#helpMenu").addEventListener("click", showHelp);
+    $("#helpClose").addEventListener("click", () => $("#helpModal").classList.remove("visible"));
+    $("#fileMenu").addEventListener("click", () => {
+      const popup = $("#filePopup");
+      popup.hidden = !popup.hidden;
+      $("#fileMenu").setAttribute("aria-expanded", String(!popup.hidden));
+    });
+    $("#fileAddFolder").addEventListener("click", () => {
+      $("#filePopup").hidden = true;
+      $("#fileMenu").setAttribute("aria-expanded", "false");
+      if (state.view !== "applications") setView("applications");
+      $("#folderForm").classList.add("visible");
+      $("#folderPath").focus();
+    });
+    $("#fileQuit").addEventListener("click", () => {
+      $("#filePopup").hidden = true;
+      $("#fileMenu").setAttribute("aria-expanded", "false");
+      $("#quitModal").classList.add("visible");
+    });
+    $("#viewMenu").addEventListener("click", () => {
+      hideFileMenu();
+      state.layout = state.layout === "list" ? "grid" : "list";
+      renderApps(); renderInstalled(); renderFavorites();
+    });
+    $("#toolsMenu").addEventListener("click", () => { hideFileMenu(); setView("running"); });
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".menubar")) hideFileMenu();
+    });
+    document.querySelectorAll("[data-installed-filter]").forEach((button) => button.addEventListener("click", () => { state.installedFilter = button.dataset.installedFilter; renderInstalled(); }));
+    document.querySelectorAll("[data-layout]").forEach((button) => button.addEventListener("click", () => { state.layout = button.dataset.layout; renderApps(); renderInstalled(); renderFavorites(); }));
+    $("#searchInput").addEventListener("input", () => { renderApps(); renderInstalled(); renderFavorites(); });
+    $("#refreshButton").addEventListener("click", async () => { try { await loadApps(); await loadInstalled(); await loadJobs(); toast("Applications refreshed"); } catch (error) { toast(error.message, true); } });
+    $("#uninstallButton").addEventListener("click", openUninstaller);
+    $("#uninstallCancel").addEventListener("click", () => $("#uninstallModal").classList.remove("visible"));
+    $("#uninstallerSelect").addEventListener("change", () => { $("#uninstallConfirm").disabled = !$("#uninstallerSelect").value; });
+    $("#uninstallConfirm").addEventListener("click", uninstallSelected);
+    $("#folderToggle").addEventListener("click", () => { $("#folderForm").classList.toggle("visible"); $("#folderPath").focus(); });
+    $("#folderCancel").addEventListener("click", () => $("#folderForm").classList.remove("visible"));
+    $("#scanButton").addEventListener("click", async () => {
+      try {
+        const data = await request("/api/scan", {method:"POST", body:JSON.stringify({path:$("#folderPath").value})});
+        await loadApps(); toast(`${data.added} new .exe file(s) in ${data.path}`); $("#folderForm").classList.remove("visible");
+      } catch (error) { toast(error.message, true); }
+    });
+    document.addEventListener("click", (event) => {
+      const favoriteButton = event.target.closest("[data-favorite-path]");
+      if (favoriteButton) return toggleFavorite(favoriteButton.dataset.favoritePath);
+      const forceStopButton = event.target.closest("[data-force-stop-job]");
+      if (forceStopButton) return stopJob(forceStopButton.dataset.forceStopJob, true);
+      const stopButton = event.target.closest("[data-stop-job]");
+      if (stopButton) return stopJob(stopButton.dataset.stopJob);
+      const installedButton = event.target.closest("[data-run-installed]");
+      if (installedButton && !installedButton.disabled) return runInstalled(installedButton.dataset.runInstalled);
+      const button = event.target.closest("[data-run]"); if (button && !button.disabled) runApp(button.dataset.run);
+    });
+    $("#quitCancel").addEventListener("click", () => $("#quitModal").classList.remove("visible"));
+    $("#quitConfirm").addEventListener("click", async () => { try { await request("/api/shutdown", {method:"POST", body:"{}"}); document.body.innerHTML = "<div style='padding:48px;color:#e6e9ed;font:16px system-ui'>Dashboard closed. You can close this tab.</div>"; } catch (error) { toast(error.message, true); } });
+
+    request("/api/status").then((status) => {
+      state.wineAvailable = status.wine;
+      const wine = $("#wineRuntime"); wine.innerHTML = `<i class="dot ${status.wine ? "" : "off"}"></i><span>Wine · ${status.wine ? "available" : "not installed"}</span>`;
+      if (!status.wine) wine.title = "Install Wine to run unsupported Windows applications";
+      renderApps();
+    }).catch(() => {});
+    loadApps().then(loadInstalled).then(loadJobs).catch((error) => toast(error.message, true));
+    setInterval(() => loadJobs().catch(() => {}), 1600);
+  </script>
+</body>
+</html>
