@@ -16,7 +16,45 @@ case "$(uname -m)" in
     x86_64|amd64) ;;
     *) fail "the current SUD engine targets Linux x86_64 (detected architecture: $(uname -m))." ;;
 esac
-command -v cargo >/dev/null 2>&1 || fail "Rust/Cargo is required to build WinBridge."
+
+if [ -n "${CARGO_HOME:-}" ]; then
+    CARGO_BIN_DIR=$CARGO_HOME/bin
+else
+    CARGO_BIN_DIR=$HOME/.cargo/bin
+fi
+case ":${PATH:-}:" in
+    *":$CARGO_BIN_DIR:"*) ;;
+    *) PATH="$CARGO_BIN_DIR${PATH:+:$PATH}"; export PATH ;;
+esac
+
+if ! command -v cargo >/dev/null 2>&1; then
+    if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+        fail "Rust/Cargo is missing. Install it with rustup, or install curl/wget so WinBridge can bootstrap it automatically. See https://rust-lang.org/install."
+    fi
+    RUSTUP_SCRIPT=$(mktemp "${TMPDIR:-/tmp}/winbridge-rustup.XXXXXX") || fail "could not create a temporary rustup installer file."
+    trap 'rm -f "$RUSTUP_SCRIPT"' 0 HUP INT TERM
+    printf 'Rust/Cargo is missing. Installing the minimal stable Rust toolchain with rustup (no root access required)…\n'
+    if command -v curl >/dev/null 2>&1; then
+        if ! curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            https://sh.rustup.rs --output "$RUSTUP_SCRIPT"; then
+            if command -v wget >/dev/null 2>&1; then
+                wget --quiet --output-document="$RUSTUP_SCRIPT" https://sh.rustup.rs \
+                    || fail "could not download the official rustup installer."
+            else
+                fail "could not download the official rustup installer."
+            fi
+        fi
+    else
+        wget --quiet --output-document="$RUSTUP_SCRIPT" https://sh.rustup.rs \
+            || fail "could not download the official rustup installer."
+    fi
+    sh "$RUSTUP_SCRIPT" -y --profile minimal --default-toolchain stable \
+        || fail "rustup could not install the stable Rust toolchain."
+    PATH="$CARGO_BIN_DIR${PATH:+:$PATH}"
+    export PATH
+    command -v cargo >/dev/null 2>&1 \
+        || fail "rustup completed, but Cargo was not found in $CARGO_BIN_DIR. Open a new terminal and rerun ./install.sh."
+fi
 command -v python3 >/dev/null 2>&1 || fail "Python 3.10+ is required for the dashboard."
 python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' \
     >/dev/null 2>&1 || fail "Python 3.10 or newer is required."
@@ -33,7 +71,7 @@ else
 fi
 case "$DATA_HOME" in
     /*) ;;
-    *) fail "XDG_DATA_HOME doit être un chemin absolu." ;;
+    *) fail "XDG_DATA_HOME must be an absolute path." ;;
 esac
 APP_DIR=$DATA_HOME/$APP_NAME
 USER_BIN_DIR=$HOME/.local/bin
@@ -45,7 +83,7 @@ else
 fi
 case "$CONFIG_HOME" in
     /*) ;;
-    *) fail "XDG_CONFIG_HOME doit être un chemin absolu." ;;
+    *) fail "XDG_CONFIG_HOME must be an absolute path." ;;
 esac
 
 mkdir -p "$APP_DIR" "$USER_BIN_DIR" "$DESKTOP_DIR"
