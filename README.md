@@ -22,13 +22,13 @@ The installed-application categories use known executable names and folder names
 ## Requirements
 
 - Linux x86_64.
-- Rust and Cargo 1.78 or later.
+- Rust and Cargo 1.78 or later for a manual build. The installer bootstraps the stable toolchain if Cargo is missing.
 - Python 3.10 or later.
 - A C compiler available as `cc` (or selected with `CC`).
 - A web browser for the dashboard.
 - Wine is optional for the SUD demonstration and recommended for general Windows applications.
 
-The installer does not use a distribution package manager and does not require root access. It still depends on the system having the listed tools. The first Cargo build downloads Rust dependencies from crates.io. The native SUD loader currently targets Linux x86_64 only; the installer does not make WinBridge compatible with every Linux architecture or kernel.
+If Cargo is missing, the installer downloads the official rustup bootstrap script over HTTPS and installs the minimal stable Rust toolchain in the current user's account; no root access is required. This automatic bootstrap needs `curl` or `wget` and an internet connection. The installer does not use a distribution package manager. Python 3.10+, a C compiler, and a web browser are still required. The first Cargo build downloads Rust dependencies from crates.io. The native SUD loader currently targets Linux x86_64 only; the installer does not make WinBridge compatible with every Linux architecture or kernel.
 
 ## Install from GitHub
 
