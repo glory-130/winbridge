@@ -28,6 +28,7 @@ MAX_FILES = 1200
 MAX_INSTALLED = 3000
 MAX_DEPTH = 4
 MAX_ICON_BYTES = 512 * 1024
+MAX_JOB_OUTPUT = 12 * 1024
 lock = threading.RLock()
 apps: dict[str, dict] = {}
 installed_apps: dict[str, dict] = {}
@@ -478,6 +479,19 @@ def installed_category(path: Path, prefix: Path) -> str:
     return "added"
 
 
+def compatibility_warning(path: str) -> str | None:
+    """Explain known Wine incompatibilities without trying to bypass them."""
+    name = Path(path).name.casefold()
+    if name in {"robloxplayerbeta.exe", "robloxplayer.exe", "robloxplayerinstaller.exe"}:
+        return (
+            "Roblox Player currently does not start with standard Wine: Roblox's "
+            "Hyperion compatibility layer is not supported there. WinBridge SUD only "
+            "handles its small demo syscall subset; it cannot provide full Windows "
+            "compatibility or bypass Hyperion."
+        )
+    return None
+
+
 def refresh_installed() -> str:
     """Index app executables under the active Wine prefix's Program Files."""
     prefix = wine_prefix_path()
@@ -486,9 +500,22 @@ def refresh_installed() -> str:
         prefix / "drive_c" / "Program Files (x86)",
         prefix / "drive_c" / "windows",
     ]
+    roblox_version_roots: set[Path] = set()
+    users_root = prefix / "drive_c" / "users"
+    try:
+        for user_dir in users_root.iterdir():
+            versions = user_dir / "AppData" / "Local" / "Roblox" / "Versions"
+            if user_dir.is_symlink() or not user_dir.is_dir() or not versions.is_dir():
+                continue
+            for version_dir in versions.iterdir():
+                if not version_dir.is_symlink() and version_dir.is_dir() and version_dir.name.lower().startswith("version-"):
+                    search_roots.append(version_dir)
+                    roblox_version_roots.add(version_dir)
+    except OSError:
+        pass
     found: dict[str, dict] = {}
     ignored_parts = {"jbr", "runtime", "helpers", "plugins", "common files"}
-    ignored_names = ("unins", "uninstall", "crashpad", "jcef_helper", "fsnotifier")
+    ignored_names = ("unins", "uninstall", "crashpad", "jcef_helper", "fsnotifier", "robloxcrashhandler")
     for root in search_roots:
         if not root.is_dir():
             continue
@@ -503,6 +530,8 @@ def refresh_installed() -> str:
                     ]
                 else:
                     directory_names[:] = []
+            elif root in roblox_version_roots:
+                directory_names[:] = []
             elif depth >= MAX_DEPTH:
                 directory_names[:] = []
             else:
@@ -560,6 +589,22 @@ def current_jobs() -> list[dict]:
             {key: value for key, value in job.items() if key != "process"}
             for job in reversed(jobs[-100:])
         ]
+
+
+def capture_job_output(job_id: str, stream) -> None:
+    """Drain a launched process pipe and retain only a bounded diagnostic tail."""
+    try:
+        with stream:
+            while True:
+                chunk = stream.readline(4096)
+                if not chunk:
+                    break
+                with lock:
+                    job = next((item for item in jobs if item["id"] == job_id), None)
+                    if job is not None:
+                        job["output"] = (job.get("output", "") + chunk)[-MAX_JOB_OUTPUT:]
+    except (OSError, ValueError):
+        return
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -1056,8 +1101,11 @@ class Handler(SimpleHTTPRequestHandler):
                     command,
                     cwd=APP_DIR,
                     stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    errors="replace",
+                    bufsize=1,
                     start_new_session=True,
                 )
             except OSError as error:
@@ -1073,9 +1121,12 @@ class Handler(SimpleHTTPRequestHandler):
                 "state": "running",
                 "started": time.time(),
                 "exit_code": None,
+                "output": "",
+                "warning": compatibility_warning(key),
             }
             with lock:
                 jobs.append({**job, "process": process})
+            threading.Thread(target=capture_job_output, args=(job["id"], process.stdout), daemon=True).start()
             self.send_json({"job": job}, 201)
             return
 
