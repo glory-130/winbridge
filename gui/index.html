@@ -665,7 +665,10 @@
       $("#hiddenGrid").innerHTML = rows.length ? rows.map((app) => {
         const subtitle = app.status === "Running" || app.status === "Stopping" ? app.status : `${app.installed ? "Installed" : "Hidden"} · ${app.architecture}`;
         const installed = Boolean(app.installed);
-        const button = app.status === "Running" || app.status === "Stopping" ? `<button class="btn small" disabled>${app.status === "Stopping" ? "Stopping…" : "Active"}</button>` : runButton(app, installed);
+        const button = app.status === "Stopping"
+          ? app.stop_forced ? `<button class="btn small" disabled>Stopping…</button>` : `<button class="btn small" data-force-stop-job="${esc(app.job_id)}">Force Stop</button>`
+          : app.status === "Running" ? `<button class="btn small" data-stop-job="${esc(app.job_id)}">Stop</button>`
+          : runButton(app, installed);
         return `<article class="app-card"><div class="app-card-head">${appIcon(app, true)}<div class="app-card-name"><div class="name-text" title="${esc(app.name)}">${esc(app.name)}</div><div class="app-card-subtitle">${esc(subtitle)}</div></div></div><div class="app-card-path" title="${esc(app.path)}">${esc(app.path)}</div><div class="app-card-actions">${unhideButton(app)}${button}</div></article>`;
       }).join("") : `<div class="empty"><strong>No hidden applications</strong>Hide an application from its row or card to place it here.</div>`;
     }
@@ -797,6 +800,7 @@
         await request("/api/stop", { method: "POST", body: JSON.stringify({id, force}) });
         toast(force ? "Force stop sent" : "Stop requested");
         await loadJobs();
+        if (state.view === "hidden") await loadHidden();
       } catch (error) { toast(error.message, true); }
     }
     async function openUninstaller() {
@@ -837,6 +841,7 @@
         const data = await request("/api/run", { method: "POST", body: JSON.stringify({path}) });
         toast(`Launching ${data.job.name} · PID ${data.job.pid}`);
         await loadJobs();
+        if (state.view === "hidden") await loadHidden();
       } catch (error) { toast(error.message, true); }
     }
     async function runInstalled(path) {
@@ -844,6 +849,7 @@
         const data = await request("/api/run-installed", { method: "POST", body: JSON.stringify({path}) });
         toast(`Launching ${data.job.name} with Wine · PID ${data.job.pid}`);
         await loadJobs();
+        if (state.view === "hidden") await loadHidden();
       } catch (error) { toast(error.message, true); }
     }
 
