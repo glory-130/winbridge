@@ -652,8 +652,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             refresh_apps()
             prefix = refresh_installed()
-            active_states = {
-                job["path"]: job["state"]
+            active_jobs = {
+                job["path"]: job
                 for job in current_jobs()
                 if job["state"] in ("running", "stopping")
             }
@@ -671,7 +671,9 @@ class Handler(SimpleHTTPRequestHandler):
                     records.append({
                         **app,
                         "installed": key in installed_keys,
-                        "status": "Stopping" if active_states.get(key) == "stopping" else "Running" if key in active_states else "Hidden",
+                        "status": active_jobs[key]["state"].title() if key in active_jobs else "Hidden",
+                        "job_id": active_jobs[key]["id"] if key in active_jobs else None,
+                        "stop_forced": active_jobs[key].get("stop_forced", False) if key in active_jobs else False,
                         "favorite": key in favorite_paths,
                     })
             self.send_json({"apps": records, "prefix": prefix})
