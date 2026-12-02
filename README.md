@@ -12,6 +12,7 @@ WinBridge is an early prototype, not a replacement for Wine or Proton. The SUD e
 
 - Scan selected folders for Windows PE executables and show their architecture, file location, size, and embedded icon.
 - Browse applications in list or grid view, search, and keep favorites between sessions.
+- Hide selected applications from regular lists and reveal them from a code-protected page.
 - Inspect executables found under common Program Files locations in the active Wine prefix.
 - Launch applications through SUD when the small supported subset applies, or through Wine otherwise.
 - Track programs started from the dashboard and request a normal stop or a force stop.
@@ -94,6 +95,10 @@ x86_64-w64-mingw32-gcc \
 ## Dashboard
 
 Run `./start-gui.sh` from the source directory to open the dashboard. The **Applications** page scans common Downloads and Desktop folders plus the bundled examples; **Add New Application** adds another folder to the scan. **Installed** lists PE executables found in the active Wine prefix. **Favorites** stores saved applications between sessions. **Running** tracks programs launched from the dashboard and provides stop controls.
+
+To hide an application, first create a personal access code in **Settings**, then use the eye button on an application row or card. Hidden applications disappear from the normal Applications, Installed, Favorites, and Running lists. Open **Hidden** and enter the code to review or show them again. Unlock expires after five minutes, and the page also has a manual Lock button. The code is stored as a PBKDF2-HMAC-SHA256 hash; hidden paths and the hash are saved in `~/.config/winbridge/privacy.json` with restrictive file permissions where supported.
+
+This feature is for keeping entries out of the WinBridge dashboard. It does not encrypt the executable, remove it from Wine, or prevent another person with access to the same Linux account from reading files or configuration.
 
 The dashboard can only track and stop processes it started. Its Wine uninstall action is limited to applications registered with Wine in the active prefix.
 
