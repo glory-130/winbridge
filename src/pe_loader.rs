@@ -134,6 +134,14 @@ impl PeImage {
             sections.push(section);
         }
 
+        if headers_size > file.len() {
+            return Err(invalid("SizeOfHeaders exceeds file size"));
+        }
+        // Check the import table while it is still backed by the file buffer.
+        // Unsupported programs can fall back to Wine before allocating and
+        // populating a second, SizeOfImage-sized mapping.
+        preflight_imports(file, headers_size, image_size, &sections, &directories)?;
+
         let page = page_size()?;
         let map_len = align_up(image_size, page).ok_or("image mapping size overflow")?;
         let reloc_dir = directories
@@ -197,9 +205,6 @@ impl PeImage {
             directories,
         };
 
-        if headers_size > file.len() {
-            return Err(invalid("SizeOfHeaders exceeds file size"));
-        }
         // SAFETY: destination is the writable image mapping and all source and
         // destination ranges were checked above.
         unsafe {
@@ -517,6 +522,156 @@ impl Drop for PeImage {
     }
 }
 
+fn preflight_imports(
+    file: &[u8],
+    headers_size: usize,
+    image_size: usize,
+    sections: &[Section],
+    directories: &[DataDirectory],
+) -> Result<(), Box<dyn Error>> {
+    let directory = directories
+        .get(IMAGE_DIRECTORY_ENTRY_IMPORT)
+        .copied()
+        .unwrap_or(DataDirectory { rva: 0, size: 0 });
+    if directory.rva == 0 && directory.size == 0 {
+        return Ok(());
+    }
+    if directory.rva == 0 || directory.size < 20 {
+        return Err(invalid("invalid PE import directory"));
+    }
+    let directory_start = directory.rva as usize;
+    let directory_end = directory_start
+        .checked_add(directory.size as usize)
+        .ok_or("import directory range overflow")?;
+    if directory_end > image_size {
+        return Err(invalid("import directory exceeds SizeOfImage"));
+    }
+
+    let mut descriptor_rva = directory_start;
+    let mut descriptors_terminated = false;
+    while descriptor_rva
+        .checked_add(20)
+        .is_some_and(|end| end <= directory_end)
+    {
+        let descriptor_offset =
+            rva_to_file_offset(file, headers_size, sections, descriptor_rva, 20)?;
+        let original_thunk = read_u32(file, descriptor_offset)? as usize;
+        let dll_name_rva = read_u32(file, descriptor_offset + 12)? as usize;
+        let first_thunk = read_u32(file, descriptor_offset + 16)? as usize;
+        if original_thunk == 0 && dll_name_rva == 0 && first_thunk == 0 {
+            descriptors_terminated = true;
+            break;
+        }
+        if dll_name_rva == 0 || first_thunk == 0 {
+            return Err(invalid("incomplete PE import descriptor"));
+        }
+        let dll = read_c_string_at_rva(file, headers_size, sections, dll_name_rva, 128)?
+            .to_ascii_lowercase();
+        let lookup_rva = if original_thunk != 0 {
+            original_thunk
+        } else {
+            first_thunk
+        };
+        let mut imports_terminated = false;
+        for slot in 0..=image_size / 8 {
+            let slot_offset = slot.checked_mul(8).ok_or("import slot offset overflow")?;
+            let name_entry_rva = lookup_rva
+                .checked_add(slot_offset)
+                .ok_or("import thunk RVA overflow")?;
+            let name_entry_offset =
+                rva_to_file_offset(file, headers_size, sections, name_entry_rva, 8)?;
+            let entry = read_u64(file, name_entry_offset)?;
+            if entry == 0 {
+                imports_terminated = true;
+                break;
+            }
+            if entry & (1u64 << 63) != 0 {
+                return Err(Box::new(UnsupportedImport(
+                    "ordinal imports are not supported by SUD".to_owned(),
+                )));
+            }
+            if entry > u32::MAX as u64 {
+                return Err(invalid("invalid PE import name RVA"));
+            }
+            let import_name_rva = (entry as usize)
+                .checked_add(2)
+                .ok_or("import name RVA overflow")?;
+            let import_name =
+                read_c_string_at_rva(file, headers_size, sections, import_name_rva, 256)?;
+            if !GuestThunks::supports(&dll, &import_name) {
+                return Err(Box::new(UnsupportedImport(format!(
+                    "unsupported import {dll}!{import_name}"
+                ))));
+            }
+            if slot >= image_size / 8 {
+                break;
+            }
+        }
+        if !imports_terminated {
+            return Err(invalid("unterminated PE import thunk array"));
+        }
+        descriptor_rva = descriptor_rva
+            .checked_add(20)
+            .ok_or("import descriptor offset overflow")?;
+    }
+    if !descriptors_terminated {
+        return Err(invalid("unterminated PE import descriptor array"));
+    }
+    Ok(())
+}
+
+fn rva_to_file_offset(
+    file: &[u8],
+    headers_size: usize,
+    sections: &[Section],
+    rva: usize,
+    size: usize,
+) -> Result<usize, Box<dyn Error>> {
+    let end = rva.checked_add(size).ok_or("RVA range overflow")?;
+    if rva < headers_size && end <= headers_size && end <= file.len() {
+        return Ok(rva);
+    }
+    for section in sections {
+        let start = section.virtual_address as usize;
+        let Some(delta) = rva.checked_sub(start) else {
+            continue;
+        };
+        let Some(delta_end) = delta.checked_add(size) else {
+            continue;
+        };
+        if delta_end <= section.raw_size as usize {
+            let offset = (section.raw_offset as usize)
+                .checked_add(delta)
+                .ok_or("section file offset overflow")?;
+            ensure_file_range(file, offset, size)?;
+            return Ok(offset);
+        }
+    }
+    Err(invalid("PE import RVA does not map to file data"))
+}
+
+fn read_c_string_at_rva(
+    file: &[u8],
+    headers_size: usize,
+    sections: &[Section],
+    rva: usize,
+    max: usize,
+) -> Result<String, Box<dyn Error>> {
+    let mut bytes = Vec::with_capacity(max.min(64));
+    for index in 0..max {
+        let at_rva = rva.checked_add(index).ok_or("string RVA overflow")?;
+        let offset = rva_to_file_offset(file, headers_size, sections, at_rva, 1)?;
+        let byte = *file
+            .get(offset)
+            .ok_or_else(|| invalid("truncated PE string"))?;
+        if byte == 0 {
+            return Ok(std::str::from_utf8(&bytes)?.to_owned());
+        }
+        bytes.push(byte);
+    }
+    Err(invalid("unterminated PE import string"))
+}
+
 fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, Box<dyn Error>> {
     let slice = file_range(bytes, offset, 2)?;
     Ok(u16::from_le_bytes([slice[0], slice[1]]))
@@ -570,3 +725,14 @@ impl std::fmt::Display for UnsupportedMachine {
 }
 
 impl Error for UnsupportedMachine {}
+
+#[derive(Debug)]
+pub struct UnsupportedImport(pub String);
+
+impl std::fmt::Display for UnsupportedImport {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl Error for UnsupportedImport {}
