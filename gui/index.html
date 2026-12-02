@@ -737,7 +737,14 @@
       }
       if (state.hiddenUnlocked) {
         try { await loadHidden(); setView("hidden"); }
-        catch (error) { state.hiddenUnlocked = false; if (error.message.includes("Unlock")) { $("#accessCode").value = ""; $("#accessModal").classList.add("visible"); } else toast(error.message, true); }
+        catch (error) {
+          state.hiddenUnlocked = false;
+          state.hiddenApps = [];
+          renderHidden();
+          if (state.view === "hidden") setView("dashboard");
+          if (error.message.includes("Unlock")) { $("#accessCode").value = ""; $("#accessModal").classList.add("visible"); }
+          else toast(error.message, true);
+        }
         return;
       }
       $("#accessCode").value = "";
