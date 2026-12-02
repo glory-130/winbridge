@@ -18,6 +18,7 @@ WinBridge is an early prototype, not a replacement for Wine or Proton. The SUD e
 - Launch applications through SUD when the small supported subset applies, or through Wine otherwise.
 - Track programs started from the dashboard and request a normal stop or a force stop.
 - Review captured launch output and compatibility hints in the Running page.
+- Avoid starting a second tracked copy of the same application while it is already running.
 - Run uninstallers registered in the active Wine prefix.
 
 The installed-application categories use known executable names and folder names. They do not prove when a program was installed or whether a file is safe.
