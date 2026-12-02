@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import json
 import base64
+import hashlib
+import hmac
 import os
 import signal
+import secrets
 import shutil
 import struct
 import subprocess
@@ -14,6 +17,7 @@ import threading
 import time
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -32,7 +36,12 @@ jobs: list[dict] = []
 config_setting = os.environ.get("XDG_CONFIG_HOME")
 config_root = Path(config_setting).expanduser() if config_setting else Path.home() / ".config"
 favorites_file = config_root / "winbridge" / "favorites.json"
+privacy_file = config_root / "winbridge" / "privacy.json"
 favorite_paths: set[str] = set()
+hidden_paths: set[str] = set()
+privacy_settings: dict[str, str] = {}
+hidden_sessions: dict[str, float] = {}
+unlock_failures: list[float] = []
 icon_cache: dict[str, tuple[int, int, str]] = {}
 SYSTEM_EXE_NAMES = {
     "iexplore.exe", "wmplayer.exe", "wordpad.exe", "notepad.exe", "mspaint.exe",
@@ -273,6 +282,57 @@ def save_favorites(paths: set[str]) -> None:
     temporary = favorites_file.with_suffix(".tmp")
     temporary.write_text(json.dumps(sorted(paths), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     os.replace(temporary, favorites_file)
+
+
+def load_privacy() -> None:
+    try:
+        data = json.loads(privacy_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return
+    if not isinstance(data, dict):
+        return
+    paths = data.get("hidden_paths", [])
+    with lock:
+        hidden_paths.update(
+            str(Path(value).expanduser().resolve())
+            for value in paths if isinstance(value, str) and value
+        )
+        salt, code_hash = data.get("salt"), data.get("code_hash")
+        if isinstance(salt, str) and isinstance(code_hash, str):
+            privacy_settings.update(salt=salt, code_hash=code_hash)
+
+
+def save_privacy(paths: set[str], settings: dict[str, str]) -> None:
+    directory = privacy_file.parent
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(directory, 0o700)
+    except OSError:
+        pass
+    temporary = privacy_file.with_suffix(".tmp")
+    payload = {"hidden_paths": sorted(paths), **settings}
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        stream.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+    os.replace(temporary, privacy_file)
+    try:
+        os.chmod(privacy_file, 0o600)
+    except OSError:
+        pass
+
+
+def verify_access_code(code: str) -> bool:
+    with lock:
+        salt_hex = privacy_settings.get("salt")
+        expected_hex = privacy_settings.get("code_hash")
+    if not salt_hex or not expected_hex:
+        return False
+    try:
+        actual = hashlib.pbkdf2_hmac("sha256", code.encode("utf-8"), bytes.fromhex(salt_hex), 310_000, dklen=32)
+        expected = bytes.fromhex(expected_hex)
+    except (ValueError, UnicodeEncodeError):
+        return False
+    return hmac.compare_digest(actual, expected)
 
 
 def cached_pe_icon(path: Path) -> str | None:
@@ -518,13 +578,32 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
 
-    def send_json(self, payload: dict, status: int = 200) -> None:
+    def send_json(self, payload: dict, status: int = 200, headers: dict[str, str] | None = None) -> None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
+
+    def has_hidden_access(self) -> bool:
+        try:
+            cookies = SimpleCookie(self.headers.get("Cookie", ""))
+            token = cookies.get("winbridge_hidden")
+        except Exception:
+            return False
+        if token is None or not token.value:
+            return False
+        session_key = hashlib.sha256(token.value.encode("ascii", errors="ignore")).hexdigest()
+        now = time.monotonic()
+        with lock:
+            expiry = hidden_sessions.get(session_key, 0)
+            if expiry <= now:
+                hidden_sessions.pop(session_key, None)
+                return False
+            return True
 
     def read_json(self) -> dict:
         size = int(self.headers.get("Content-Length", "0"))
@@ -542,6 +621,10 @@ class Handler(SimpleHTTPRequestHandler):
             key = str(Path(values[0]).expanduser().resolve())
             with lock:
                 known = key in apps or key in installed_apps
+                concealed = key in hidden_paths
+            if concealed and not self.has_hidden_access():
+                self.send_json({"error": "Icon not found."}, 404)
+                return
             if not known:
                 self.send_json({"error": "Icon not found."}, 404)
                 return
@@ -558,6 +641,41 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(icon_bytes)
             return
+        if path == "/api/privacy":
+            with lock:
+                has_code = bool(privacy_settings.get("code_hash"))
+            self.send_json({"has_code": has_code})
+            return
+        if path == "/api/hidden":
+            if not self.has_hidden_access():
+                self.send_json({"error": "Unlock the hidden applications first."}, 401)
+                return
+            refresh_apps()
+            prefix = refresh_installed()
+            active_states = {
+                job["path"]: job["state"]
+                for job in current_jobs()
+                if job["state"] in ("running", "stopping")
+            }
+            with lock:
+                installed_keys = set(installed_apps)
+                records = []
+                for key in sorted(hidden_paths, key=str.lower):
+                    app = apps.get(key) or installed_apps.get(key)
+                    if app is None:
+                        app = {
+                            "path": key, "name": Path(key).name, "folder": str(Path(key).parent),
+                            "size": 0, "architecture": "Unavailable", "mode": "unsupported",
+                            "category": "added",
+                        }
+                    records.append({
+                        **app,
+                        "installed": key in installed_keys,
+                        "status": "Stopping" if active_states.get(key) == "stopping" else "Running" if key in active_states else "Hidden",
+                        "favorite": key in favorite_paths,
+                    })
+            self.send_json({"apps": records, "prefix": prefix})
+            return
         if path == "/api/apps":
             refresh_apps()
             active_states = {
@@ -573,12 +691,13 @@ class Handler(SimpleHTTPRequestHandler):
                         "favorite": app["path"] in favorite_paths,
                     }
                     for app in sorted(apps.values(), key=lambda item: item["name"].lower())
+                    if app["path"] not in hidden_paths
                 ]
                 root_list = [str(root) for root in roots]
             self.send_json({"apps": result, "roots": root_list})
             return
         if path == "/api/running":
-            all_jobs = current_jobs()
+            all_jobs = [job for job in current_jobs() if job["path"] not in hidden_paths]
             self.send_json({"jobs": all_jobs})
             return
         if path == "/api/uninstallers":
@@ -600,6 +719,7 @@ class Handler(SimpleHTTPRequestHandler):
                         "favorite": app["path"] in favorite_paths,
                     }
                     for app in sorted(installed_apps.values(), key=lambda item: item["name"].lower())
+                    if app["path"] not in hidden_paths
                 ]
             self.send_json({"apps": result, "prefix": prefix})
             return
@@ -625,6 +745,129 @@ class Handler(SimpleHTTPRequestHandler):
             body = self.read_json()
         except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
             self.send_json({"error": str(error)}, 400)
+            return
+
+        if path == "/api/privacy/code":
+            new_code = body.get("code")
+            current_code = body.get("current_code", "")
+            if not isinstance(new_code, str) or not 4 <= len(new_code) <= 128:
+                self.send_json({"error": "Use an access code between 4 and 128 characters."}, 400)
+                return
+            with lock:
+                has_code = bool(privacy_settings.get("code_hash"))
+                current_paths = set(hidden_paths)
+            if has_code and (not isinstance(current_code, str) or not verify_access_code(current_code)):
+                self.send_json({"error": "The current access code is incorrect."}, 403)
+                return
+            salt = secrets.token_bytes(16)
+            code_hash = hashlib.pbkdf2_hmac("sha256", new_code.encode("utf-8"), salt, 310_000, dklen=32)
+            settings = {"salt": salt.hex(), "code_hash": code_hash.hex()}
+            try:
+                save_privacy(current_paths, settings)
+            except OSError as error:
+                self.send_json({"error": f"Could not save privacy settings: {error}"}, 500)
+                return
+            with lock:
+                privacy_settings.clear()
+                privacy_settings.update(settings)
+                hidden_sessions.clear()
+            self.send_json({"ok": True, "has_code": True}, headers={"Set-Cookie": "winbridge_hidden=; HttpOnly; SameSite=Strict; Max-Age=0; Path=/api/"})
+            return
+
+        if path == "/api/hidden/unlock":
+            code = body.get("code")
+            if not isinstance(code, str) or not code:
+                self.send_json({"error": "Enter your access code."}, 400)
+                return
+            now = time.monotonic()
+            with lock:
+                unlock_failures[:] = [stamp for stamp in unlock_failures if now - stamp < 60]
+                if len(unlock_failures) >= 5:
+                    self.send_json({"error": "Too many attempts. Wait one minute and try again."}, 429)
+                    return
+                has_code = bool(privacy_settings.get("code_hash"))
+            if not has_code:
+                self.send_json({"error": "Create an access code in Settings first."}, 400)
+                return
+            if not verify_access_code(code):
+                with lock:
+                    unlock_failures.append(now)
+                self.send_json({"error": "Incorrect access code."}, 403)
+                return
+            token = secrets.token_urlsafe(32)
+            session_key = hashlib.sha256(token.encode("ascii")).hexdigest()
+            with lock:
+                unlock_failures.clear()
+                hidden_sessions[session_key] = time.monotonic() + 300
+            cookie = f"winbridge_hidden={token}; HttpOnly; SameSite=Strict; Max-Age=300; Path=/api/"
+            self.send_json({"ok": True, "expires_in": 300}, headers={"Set-Cookie": cookie})
+            return
+
+        if path == "/api/hidden/lock":
+            try:
+                cookies = SimpleCookie(self.headers.get("Cookie", ""))
+                token = cookies.get("winbridge_hidden")
+            except Exception:
+                token = None
+            if token is not None:
+                session_key = hashlib.sha256(token.value.encode("ascii", errors="ignore")).hexdigest()
+                with lock:
+                    hidden_sessions.pop(session_key, None)
+            self.send_json({"ok": True}, headers={"Set-Cookie": "winbridge_hidden=; HttpOnly; SameSite=Strict; Max-Age=0; Path=/api/"})
+            return
+
+        if path == "/api/hide":
+            raw_path = body.get("path", "")
+            if not isinstance(raw_path, str) or not raw_path:
+                self.send_json({"error": "Select an application to hide."}, 400)
+                return
+            with lock:
+                if not privacy_settings.get("code_hash"):
+                    self.send_json({"error": "Create an access code in Settings before hiding applications."}, 400)
+                    return
+                key = str(Path(raw_path).expanduser().resolve())
+                if key not in apps and key not in installed_apps:
+                    self.send_json({"error": "Refresh the application list before hiding this file."}, 404)
+                    return
+                elif key in hidden_paths:
+                    self.send_json({"path": key, "hidden": True})
+                    return
+                else:
+                    updated = set(hidden_paths)
+                    updated.add(key)
+                    settings = dict(privacy_settings)
+                    try:
+                        save_privacy(updated, settings)
+                    except OSError as error:
+                        self.send_json({"error": f"Could not save hidden applications: {error}"}, 500)
+                        return
+                    hidden_paths.add(key)
+            self.send_json({"path": key, "hidden": True})
+            return
+
+        if path == "/api/unhide":
+            if not self.has_hidden_access():
+                self.send_json({"error": "Unlock the hidden applications first."}, 401)
+                return
+            raw_path = body.get("path", "")
+            if not isinstance(raw_path, str) or not raw_path:
+                self.send_json({"error": "Select an application to show again."}, 400)
+                return
+            key = str(Path(raw_path).expanduser().resolve())
+            with lock:
+                if key not in hidden_paths:
+                    self.send_json({"error": "This application is not hidden."}, 404)
+                    return
+                updated = set(hidden_paths)
+                updated.discard(key)
+                settings = dict(privacy_settings)
+                try:
+                    save_privacy(updated, settings)
+                except OSError as error:
+                    self.send_json({"error": f"Could not save hidden applications: {error}"}, 500)
+                    return
+                hidden_paths.remove(key)
+            self.send_json({"path": key, "hidden": False})
             return
 
         if path == "/api/scan":
@@ -658,6 +901,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if key not in apps and key not in installed_apps:
                     self.send_json({"error": "Refresh the list before changing this favorite."}, 404)
                     return
+                if key in hidden_paths and not self.has_hidden_access():
+                    self.send_json({"error": "Unlock hidden applications before changing this favorite."}, 403)
+                    return
                 updated = set(favorite_paths)
                 if favorite:
                     updated.add(key)
@@ -683,6 +929,9 @@ class Handler(SimpleHTTPRequestHandler):
                 job = next((item for item in jobs if item["id"] == job_id), None)
                 if job is None:
                     self.send_json({"error": "This session is not in the launched applications list."}, 404)
+                    return
+                if job["path"] in hidden_paths and not self.has_hidden_access():
+                    self.send_json({"error": "Unlock hidden applications before managing this session."}, 403)
                     return
                 if job["state"] not in ("running", "stopping") or (force and job["state"] != "stopping"):
                     self.send_json({"error": "This application is no longer running."}, 409)
@@ -783,6 +1032,11 @@ class Handler(SimpleHTTPRequestHandler):
             if app is None:
                 self.send_json({"error": "Refresh the list before launching this file."}, 404)
                 return
+            with lock:
+                concealed = key in hidden_paths
+            if concealed and not self.has_hidden_access():
+                self.send_json({"error": "Unlock hidden applications before launching this program."}, 403)
+                return
             if installed:
                 if shutil.which("wine") is None:
                     self.send_json({"error": "Wine is not installed."}, 400)
@@ -839,6 +1093,7 @@ class Server(ThreadingHTTPServer):
 def main() -> None:
     global roots
     load_favorites()
+    load_privacy()
     roots = initial_roots()
     refresh_apps()
     server = Server(("127.0.0.1", 0), Handler)
