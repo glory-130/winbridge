@@ -14,8 +14,10 @@ WinBridge is an early prototype, not a replacement for Wine or Proton. The SUD e
 - Browse applications in list or grid view, search, and keep favorites between sessions.
 - Hide selected applications from regular lists and reveal them from a code-protected page.
 - Inspect executables found under common Program Files locations in the active Wine prefix.
+- Find Roblox Player executables installed in a Wine user's local Roblox version folder.
 - Launch applications through SUD when the small supported subset applies, or through Wine otherwise.
 - Track programs started from the dashboard and request a normal stop or a force stop.
+- Review captured launch output and compatibility hints in the Running page.
 - Run uninstallers registered in the active Wine prefix.
 
 The installed-application categories use known executable names and folder names. They do not prove when a program was installed or whether a file is safe.
@@ -118,6 +120,8 @@ The demonstration uses private IDs `0x1000` and `0x1001` for its `NtWriteFile`-s
 ## Compatibility limits
 
 The loader only targets Linux x86_64 and PE AMD64 executables. It does not implement the Windows API or general Windows process semantics. General DLL imports, TLS, structured exceptions, a Windows heap, Windows process and thread management, and most Windows APIs are not implemented. PE32/i386 executables and unsupported imports are handed to Wine when Wine is installed.
+
+WinBridge SUD is a small demonstration runtime, not a general Windows compatibility layer. Roblox Player may install under Wine, but Roblox developer staff have explained that Hyperion is not compatible with Wine; the PE can therefore be present on disk while the player fails to start. WinBridge does not disable or bypass anti-cheat checks. Launch diagnostics appear in **Running → Launch output**. See the [Roblox Developer Forum explanation](https://devforum.roblox.com/t/roblox-on-linux-everything-summarized-in-1-post-updated/3236696?page=3).
 
 SUD support depends on the running Linux kernel and environment. If the kernel or sandbox rejects SUD, the launcher tries Wine unless `SUD_ONLY=1` is set. Wine compatibility depends on the Wine version and distribution setup.
 
