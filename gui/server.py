@@ -30,6 +30,7 @@ MAX_DEPTH = 4
 MAX_ICON_BYTES = 512 * 1024
 MAX_JOB_OUTPUT = 12 * 1024
 lock = threading.RLock()
+launch_lock = threading.Lock()
 apps: dict[str, dict] = {}
 installed_apps: dict[str, dict] = {}
 roots: list[Path] = []
@@ -1096,36 +1097,49 @@ class Handler(SimpleHTTPRequestHandler):
             else:
                 command = [str(APP_DIR / "run-demo.sh"), key]
                 mode = app["mode"]
-            try:
-                process = subprocess.Popen(
-                    command,
-                    cwd=APP_DIR,
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    errors="replace",
-                    bufsize=1,
-                    start_new_session=True,
+            with launch_lock:
+                existing = next(
+                    (
+                        job for job in current_jobs()
+                        if job["path"] == key and job["state"] in ("running", "stopping")
+                    ),
+                    None,
                 )
-            except OSError as error:
-                self.send_json({"error": f"Could not launch: {error}"}, 500)
-                return
-            job = {
-                "id": str(process.pid),
-                "pid": process.pid,
-                "name": app["name"],
-                "path": key,
-                "mode": mode,
-                "installed": installed,
-                "state": "running",
-                "started": time.time(),
-                "exit_code": None,
-                "output": "",
-                "warning": compatibility_warning(key),
-            }
-            with lock:
-                jobs.append({**job, "process": process})
+                if existing is not None:
+                    self.send_json({
+                        "error": f"{app['name']} is already running (PID {existing['pid']}). Check the Running page for its status and output."
+                    }, 409)
+                    return
+                try:
+                    process = subprocess.Popen(
+                        command,
+                        cwd=APP_DIR,
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        errors="replace",
+                        bufsize=1,
+                        start_new_session=True,
+                    )
+                except OSError as error:
+                    self.send_json({"error": f"Could not launch: {error}"}, 500)
+                    return
+                job = {
+                    "id": str(process.pid),
+                    "pid": process.pid,
+                    "name": app["name"],
+                    "path": key,
+                    "mode": mode,
+                    "installed": installed,
+                    "state": "running",
+                    "started": time.time(),
+                    "exit_code": None,
+                    "output": "",
+                    "warning": compatibility_warning(key),
+                }
+                with lock:
+                    jobs.append({**job, "process": process})
             threading.Thread(target=capture_job_output, args=(job["id"], process.stdout), daemon=True).start()
             self.send_json({"job": job}, 201)
             return
