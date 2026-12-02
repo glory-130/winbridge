@@ -21,6 +21,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         .nth(1)
         .map(PathBuf::from)
         .ok_or("usage: winbridge <program.exe>")?;
+    warn_known_compatibility(&path);
     let allow_wine_fallback = env::var_os("SUD_ONLY").is_none();
 
     let mut image = match PeImage::load(&path) {
@@ -133,6 +134,20 @@ fn run() -> Result<(), Box<dyn Error>> {
     sud_handler::disable()?;
     teb_peb.clear_gs()?;
     Ok(())
+}
+
+fn warn_known_compatibility(path: &Path) {
+    let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
+        return;
+    };
+    if ["robloxplayerbeta.exe", "robloxplayer.exe", "robloxplayerinstaller.exe"]
+        .iter()
+        .any(|candidate| name.eq_ignore_ascii_case(candidate))
+    {
+        eprintln!(
+            "WinBridge: Roblox's Hyperion compatibility layer is not supported by standard Wine. The SUD demonstration does not implement full Windows compatibility and cannot bypass anti-cheat checks."
+        );
+    }
 }
 
 fn launch_with_wine(path: &Path, reason: &str, allow_fallback: bool) -> Result<(), Box<dyn Error>> {
