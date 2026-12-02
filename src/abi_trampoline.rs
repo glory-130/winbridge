@@ -115,6 +115,27 @@ pub struct GuestThunks {
     get_std_handle: usize,
 }
 
+#[derive(Clone, Copy)]
+enum ThunkKind {
+    NtWriteFile,
+    NtTerminateProcess,
+    WriteFile,
+    ExitProcess,
+    GetStdHandle,
+}
+
+fn thunk_kind(dll: &str, name: &str) -> Option<ThunkKind> {
+    let dll = dll.to_ascii_lowercase();
+    match (dll.as_str(), name) {
+        ("ntdll.dll", "NtWriteFile") => Some(ThunkKind::NtWriteFile),
+        ("ntdll.dll", "NtTerminateProcess") => Some(ThunkKind::NtTerminateProcess),
+        ("kernel32.dll" | "kernelbase.dll", "WriteFile") => Some(ThunkKind::WriteFile),
+        ("kernel32.dll" | "kernelbase.dll", "ExitProcess") => Some(ThunkKind::ExitProcess),
+        ("kernel32.dll" | "kernelbase.dll", "GetStdHandle") => Some(ThunkKind::GetStdHandle),
+        _ => None,
+    }
+}
+
 impl GuestThunks {
     pub fn new() -> Result<Self, Box<dyn Error>> {
         let len = page_size()?;
@@ -156,15 +177,17 @@ impl GuestThunks {
         })
     }
 
+    pub fn supports(dll: &str, name: &str) -> bool {
+        thunk_kind(dll, name).is_some()
+    }
+
     pub fn resolve(&self, dll: &str, name: &str) -> Option<usize> {
-        let dll = dll.to_ascii_lowercase();
-        match (dll.as_str(), name) {
-            ("ntdll.dll", "NtWriteFile") => Some(self.nt_write_file),
-            ("ntdll.dll", "NtTerminateProcess") => Some(self.nt_terminate_process),
-            ("kernel32.dll" | "kernelbase.dll", "WriteFile") => Some(self.write_file),
-            ("kernel32.dll" | "kernelbase.dll", "ExitProcess") => Some(self.exit_process),
-            ("kernel32.dll" | "kernelbase.dll", "GetStdHandle") => Some(self.get_std_handle),
-            _ => None,
+        match thunk_kind(dll, name)? {
+            ThunkKind::NtWriteFile => Some(self.nt_write_file),
+            ThunkKind::NtTerminateProcess => Some(self.nt_terminate_process),
+            ThunkKind::WriteFile => Some(self.write_file),
+            ThunkKind::ExitProcess => Some(self.exit_process),
+            ThunkKind::GetStdHandle => Some(self.get_std_handle),
         }
     }
 }
