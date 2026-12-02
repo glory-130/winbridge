@@ -168,6 +168,10 @@
     .running-state.done { color: var(--muted); }
     .running-actions { display: grid; justify-items: end; gap: 6px; }
     .running-actions .btn { min-width: 90px; }
+    .job-warning { margin-top: 7px; color: #efbf70; font-size: 11px; }
+    .job-output { margin-top: 7px; color: var(--muted); font-size: 11px; }
+    .job-output summary { cursor: pointer; }
+    .job-output pre { max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 9px; border-radius: 7px; background: #0c111b; color: #c9d4e4; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.4 ui-monospace, monospace; }
     .footnote { margin-top: 13px; color: var(--muted); font-size: 11px; }
     .statusbar { height: 35px; display: flex; justify-content: space-between; align-items: center; padding: 0 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
     .statusbar-left { display: flex; align-items: center; gap: 8px; }
@@ -652,11 +656,13 @@
         const timeLabel = stopping ? `${elapsed}s · ${job.stop_forced ? "force stop sent" : "stop requested"}` : running ? `${elapsed}s · session ${job.id}` : `Finished · code ${job.exit_code ?? "unknown"}`;
         const mode = job.mode === "sud" ? "SUD with Wine fallback" : job.installed ? "Wine · installed" : "Wine i386";
         const app = [...state.apps, ...state.installedApps].find((item) => item.path === job.path) || job;
+        const warning = job.warning ? `<div class="job-warning">${esc(job.warning)}</div>` : "";
+        const output = job.output ? `<details class="job-output"><summary>Launch output</summary><pre>${esc(job.output)}</pre></details>` : "";
         const stopAction = job.state === "running"
           ? `<button class="btn small" data-stop-job="${esc(job.id)}">Stop</button>`
           : stopping && !job.stop_forced ? `<button class="btn small" data-force-stop-job="${esc(job.id)}">Force Stop</button>`
           : stopping ? `<button class="btn small" disabled>Stopping…</button>` : "";
-        return `<article class="running-card">${appIcon(app)}<div class="running-main"><div class="running-title">${esc(job.name)}</div><div class="running-meta" title="${esc(job.path)}">${esc(job.path)} · ${mode}</div></div><div class="running-actions"><div class="running-state ${running ? "" : "done"}">${stopping ? "◌ Stopping" : running ? "● Active" : "○ Stopped"}<br><span class="section-note">${timeLabel}</span></div>${stopAction}</div></article>`;
+        return `<article class="running-card">${appIcon(app)}<div class="running-main"><div class="running-title">${esc(job.name)}</div><div class="running-meta" title="${esc(job.path)}">${esc(job.path)} · ${mode}</div>${warning}${output}</div><div class="running-actions"><div class="running-state ${running ? "" : "done"}">${stopping ? "◌ Stopping" : running ? "● Active" : "○ Stopped"}<br><span class="section-note">${timeLabel}</span></div>${stopAction}</div></article>`;
       }).join("") : `<div class="empty"><strong>No applications running</strong>Choose a program in Applications or Installed and select Run.</div>`;
     }
     function renderHidden() {
