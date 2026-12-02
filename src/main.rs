@@ -8,7 +8,7 @@ mod pe_loader;
 mod sud_handler;
 
 use abi_trampoline::{GuestStack, GuestThunks};
-use pe_loader::{PeImage, UnsupportedMachine};
+use pe_loader::{PeImage, UnsupportedImport, UnsupportedMachine};
 use std::{
     env,
     error::Error,
@@ -21,6 +21,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         .nth(1)
         .map(PathBuf::from)
         .ok_or("usage: winbridge <program.exe>")?;
+    reject_non_windows_installers(&path)?;
     warn_known_compatibility(&path);
     let allow_wine_fallback = env::var_os("SUD_ONLY").is_none();
 
@@ -34,11 +35,20 @@ fn run() -> Result<(), Box<dyn Error>> {
                 allow_wine_fallback,
             );
         }
+        Err(error) if error.downcast_ref::<UnsupportedImport>().is_some() => {
+            let reason = error.to_string();
+            return launch_with_wine(
+                &path,
+                &format!("unsupported Windows API or import: {reason}"),
+                allow_wine_fallback,
+            );
+        }
         Err(error) => return Err(error),
     };
     let thunks = match GuestThunks::new() {
         Ok(thunks) => thunks,
         Err(error) => {
+            drop(image);
             return launch_with_wine(
                 &path,
                 &format!("could not prepare SUD stubs: {error}"),
@@ -136,13 +146,36 @@ fn run() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn reject_non_windows_installers(path: &Path) -> Result<(), Box<dyn Error>> {
+    let Some(extension) = path.extension().and_then(|value| value.to_str()) else {
+        return Ok(());
+    };
+    if extension.eq_ignore_ascii_case("dmg") {
+        return Err(
+            "WinBridge cannot install a macOS .dmg image on Linux. Use a Linux package such as .deb, .rpm, AppImage, or Flatpak instead."
+                .into(),
+        );
+    }
+    if extension.eq_ignore_ascii_case("pkg") || extension.eq_ignore_ascii_case("app") {
+        return Err(
+            "This is a macOS installer or app bundle. WinBridge handles Windows PE .exe programs, not macOS applications."
+                .into(),
+        );
+    }
+    Ok(())
+}
+
 fn warn_known_compatibility(path: &Path) {
     let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
         return;
     };
-    if ["robloxplayerbeta.exe", "robloxplayer.exe", "robloxplayerinstaller.exe"]
-        .iter()
-        .any(|candidate| name.eq_ignore_ascii_case(candidate))
+    if [
+        "robloxplayerbeta.exe",
+        "robloxplayer.exe",
+        "robloxplayerinstaller.exe",
+    ]
+    .iter()
+    .any(|candidate| name.eq_ignore_ascii_case(candidate))
     {
         eprintln!(
             "WinBridge: Roblox's Hyperion compatibility layer is not supported by standard Wine. The SUD demonstration does not implement full Windows compatibility and cannot bypass anti-cheat checks."
